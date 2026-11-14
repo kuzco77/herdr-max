@@ -1,0 +1,9 @@
+.DS_Store
+__pycache__/
+*.pyc
+.investtal/
+.claude/
+
+# Written into each mod folder by herdr-app on load.
+*/herdr-app/*/gpui-kit.d.ts
+*/herdr-app/*/jsconfig.json

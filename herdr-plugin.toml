@@ -1,0 +1,171 @@
+# herdr-plugin.toml — manifest for herdr-max.
+#
+# One plugin, three tools. Actions are prefixed by tool.
+#
+# claude-*  Popup: type a tab + Claude session name, pick an account
+#           (clj / cls / cld), Enter opens a new tab running `<alias> -n <name>`.
+#
+# ids-*     Popup listing the focused pane's workspace / tab / pane / agent ids;
+#           press a number to copy one. Startup and event hooks label every pane
+#           border "<name> - <pane id>" (ids/scripts/labels.py). Pane ids compact
+#           when tabs or panes close, so structural events relabel all panes.
+#
+# accept-*  Arm or disarm auto-accept on the focused pane by editing a state file
+#           and marking the pane label with ⚡ (answer everything) or 🔐 (answer
+#           permission prompts only, leave questions). Answering is done by
+#           accept/scripts/supervisor.py, which runs outside herdr (launchd) so it
+#           survives herdr restarts and reboots. The CLI `herdr-max-accept
+#           <pane-id>` keeps working independently of the plugin.
+
+id = "herdr-max"
+name = "Herdr Max"
+version = "0.1.0"
+min_herdr_version = "0.9.0"
+description = "Claude launcher popup, pane/tab/agent id picker with border labels, and auto-accept for Claude Code / Antigravity prompts."
+platforms = ["macos", "linux"]
+
+# --- claude -------------------------------------------------------------------
+
+[[panes]]
+id = "claude"
+title = "New Claude"
+placement = "popup"
+width = 60
+height = 14
+command = ["bash", "claude/scripts/picker.sh"]
+
+[[actions]]
+id = "claude"
+title = "New Claude tab (account + name)"
+description = "Type a tab + session name, pick clj / cls / cld, Enter opens Claude in a new tab."
+contexts = ["global", "workspace", "pane"]
+command = ["bash", "claude/scripts/open.sh"]
+
+# --- ids ----------------------------------------------------------------------
+
+[[panes]]
+id = "ids"
+title = "IDs"
+placement = "popup"
+width = 64
+height = 16
+command = ["bash", "ids/scripts/picker.sh"]
+
+[[actions]]
+id = "ids"
+title = "Show pane / tab / agent ids"
+description = "Open a popup listing the focused pane's ids. Press 1-7 to copy one, a for all, q to close."
+contexts = ["global", "pane"]
+command = ["bash", "ids/scripts/open.sh"]
+
+[[actions]]
+id = "ids-labels-on"
+title = "Show pane ids on borders"
+description = "Label every pane border \"<name> - <pane id>\" and keep the labels current."
+contexts = ["global", "pane"]
+command = ["python3", "ids/scripts/labels.py", "--on"]
+
+[[actions]]
+id = "ids-labels-off"
+title = "Remove pane ids from borders"
+description = "Stop labelling; restore manual pane labels and clear the ones this plugin added."
+contexts = ["global", "pane"]
+command = ["python3", "ids/scripts/labels.py", "--off"]
+
+# --- accept -------------------------------------------------------------------
+
+[[actions]]
+id = "accept-toggle"
+title = "Auto-accept: toggle on this pane (all dialogs)"
+description = "Arm or disarm auto-accept for every dialog on the focused pane. On a permissions-only pane this switches to all."
+contexts = ["pane"]
+command = ["python3", "accept/scripts/toggle.py", "toggle"]
+
+[[actions]]
+id = "accept-toggle-permissions"
+title = "Auto-accept: toggle on this pane (permissions only)"
+description = "Arm or disarm permission-only auto-accept; the agent's questions stay on screen for you. On an all-dialogs pane this switches to permissions only."
+contexts = ["pane"]
+command = ["python3", "accept/scripts/toggle.py", "toggle-permissions"]
+
+[[actions]]
+id = "accept-arm"
+title = "Auto-accept: arm this pane (all dialogs)"
+contexts = ["pane"]
+command = ["python3", "accept/scripts/toggle.py", "arm"]
+
+[[actions]]
+id = "accept-arm-permissions"
+title = "Auto-accept: arm this pane (permissions only)"
+contexts = ["pane"]
+command = ["python3", "accept/scripts/toggle.py", "arm-permissions"]
+
+[[actions]]
+id = "accept-disarm"
+title = "Auto-accept: disarm this pane"
+contexts = ["pane"]
+command = ["python3", "accept/scripts/toggle.py", "disarm"]
+
+[[actions]]
+id = "accept-disarm-all"
+title = "Auto-accept: disarm every pane"
+contexts = ["global", "pane"]
+command = ["python3", "accept/scripts/toggle.py", "disarm-all"]
+
+[[actions]]
+id = "accept-status"
+title = "Auto-accept: show armed panes"
+contexts = ["global", "pane"]
+command = ["python3", "accept/scripts/toggle.py", "status"]
+
+# --- startup + events ---------------------------------------------------------
+
+[[startup]]
+command = ["python3", "ids/scripts/labels.py"]
+
+[[startup]]
+command = ["bash", "accept/scripts/startup.sh"]
+
+[[events]]
+on = "pane.closed"
+command = ["python3", "accept/scripts/toggle.py", "prune"]
+
+[[events]]
+on = "pane.created"
+command = ["python3", "ids/scripts/labels.py"]
+
+[[events]]
+on = "pane.closed"
+command = ["python3", "ids/scripts/labels.py"]
+
+[[events]]
+on = "pane.moved"
+command = ["python3", "ids/scripts/labels.py"]
+
+[[events]]
+on = "pane.updated"
+command = ["python3", "ids/scripts/labels.py"]
+
+[[events]]
+on = "pane.agent_detected"
+command = ["python3", "ids/scripts/labels.py"]
+
+[[events]]
+on = "tab.closed"
+command = ["python3", "ids/scripts/labels.py"]
+
+[[events]]
+on = "tab.moved"
+command = ["python3", "ids/scripts/labels.py"]
+
+[[events]]
+on = "workspace.closed"
+command = ["python3", "ids/scripts/labels.py"]
+
+[[events]]
+on = "workspace.moved"
+command = ["python3", "ids/scripts/labels.py"]
+
+[[events]]
+on = "workspace.reordered"
+command = ["python3", "ids/scripts/labels.py"]

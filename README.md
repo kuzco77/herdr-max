@@ -1,0 +1,207 @@
+# herdr-max
+
+Three herdr tools in one plugin, for both the herdr TUI and the Herdr desktop app
+(herdr-app / herdr-core):
+
+| tool | folder | what it does |
+|---|---|---|
+| claude | `claude/` | popup: type a tab + Claude session name, pick an account (`clj` / `cls` / `cld`), Enter opens a new tab running `<alias> -n <name>` |
+| ids | `ids/` | popup listing the focused pane's workspace / tab / pane / agent ids, press a number to copy one; labels every TUI pane border `<name> - <pane id>` |
+| accept | `accept/` | auto-answer Claude Code and Antigravity CLI prompts on armed panes (all dialogs `⚡` or permissions only `🔐`), driven by a launchd supervisor |
+
+## Install
+
+```bash
+# herdr TUI plugin (all three tools)
+herdr plugin link ~/Developer/Personal/herdr-max
+
+# auto-accept supervisor (macOS launchd; serves the TUI and herdr-core)
+bash ~/Developer/Personal/herdr-max/accept/scripts/install-launchd.sh
+
+# Herdr app mods + keys + layout (with the Herdr window open)
+bash ~/Developer/Personal/herdr-max/scripts/install-herdr-app.sh
+
+# CLI for one-off auto-accept from any pane
+ln -s ~/Developer/Personal/herdr-max/accept/herdr_accept_tool.py ~/.local/bin/herdr-max-accept
+```
+
+Requirements: Python 3.9+ (stdlib only), `herdr` on `PATH`, `herdr-app` and `hc`
+for the app parts, and the `clj` / `cls` / `cld` zsh functions for the claude
+launcher (`~/.zshrc.local`).
+
+## herdr TUI
+
+Plugin id `herdr-max`. Bind actions in `~/.config/herdr/config.toml`:
+
+```toml
+[[keys.command]]
+key = "prefix+c"
+type = "plugin_action"
+command = "herdr-max.claude"
+description = "new claude tab (pick account + name)"
+
+[[keys.command]]
+key = "prefix+i"
+type = "plugin_action"
+command = "herdr-max.ids"
+description = "pane/tab/agent ids"
+
+[[keys.command]]
+key = "prefix+y"
+type = "plugin_action"
+command = "herdr-max.accept-toggle"
+description = "auto-accept: toggle this pane (all dialogs)"
+
+[[keys.command]]
+key = "prefix+u"
+type = "plugin_action"
+command = "herdr-max.accept-toggle-permissions"
+description = "auto-accept: toggle this pane (permissions only)"
+
+[[keys.command]]
+key = "prefix+shift+y"
+type = "plugin_action"
+command = "herdr-max.accept-disarm-all"
+description = "auto-accept: off everywhere"
+```
+
+All actions:
+
+| action | effect |
+|---|---|
+| `claude` | claude launcher popup |
+| `ids` | ids popup |
+| `ids-labels-on` / `ids-labels-off` | turn pane-id border labels on / off |
+| `accept-toggle` / `accept-toggle-permissions` | arm or disarm the focused pane (`⚡` / `🔐`); toggling in the other mode switches mode |
+| `accept-arm` / `accept-arm-permissions` / `accept-disarm` | explicit arm / disarm |
+| `accept-disarm-all` | disarm every pane |
+| `accept-status` | toast listing armed panes |
+
+Show pane borders always so the `⚡` / `🔐` marker and id labels are visible on
+single-pane tabs: `[ui] pane_borders = "always"`.
+
+## Herdr app
+
+`scripts/install-herdr-app.sh` links `herdr-max-accept`, `herdr-max-ids` and
+`herdr-max-claude` into `~/.config/herdr-app/mods`, clones the `main` layout as
+`main-herdr-max` with `herdr-max-accept` as the pane header, and binds:
+
+| key | effect |
+|---|---|
+| `ctrl-a c` | claude launcher (`mod.open:herdr-max-claude`) |
+| `ctrl-a i` | ids popup (`mod.open:herdr-max-ids`) |
+| `ctrl-a y` | auto-accept: toggle all dialogs on the focused pane (`⚡`) |
+| `ctrl-a u` | auto-accept: toggle permissions only (`🔐`) |
+| `ctrl-a shift-y` | auto-accept: disarm every herdr-core terminal |
+
+If a `tmux-prefix` mod owns `ctrl-a`, point its bindings at the same commands.
+
+The installer checks `keys.json` first and stops before changing anything when
+the file is missing, invalid, or already binds one of the keys to something else.
+The original is copied once to `keys.json.herdr-max-backup`; the layout shown
+before the switch is saved in `~/.local/state/herdr-max/accept/herdr-app-prev-layout`.
+
+`--uninstall` first disarms every armed herdr-core terminal (it exits 1 and
+removes nothing if one cannot be disarmed), switches back to the saved layout,
+then removes `main-herdr-max`, the mod links and the keys.
+
+## claude
+
+Popup: the name field is focused on open. Type the name, `↑↓` / `tab` picks the
+account, Enter opens the tab, Esc cancels. An empty name opens a tab called
+`claude` with no session name. The aliases are zsh functions, so the TUI types
+the command into the new tab's shell and the app runs it via `zsh -ic`.
+
+## ids
+
+Popup: press `1`-`7` to copy one id, `a` for all on one line, `q` / Esc to close.
+In the TUI, startup and pane / tab / workspace events relabel every pane border
+`<name> - <pane id>` (ids compact when panes close). `<name>` is your manual label,
+else the agent, else the foreground process. State lives in the plugin state dir
+(`~/.local/state/herdr/plugins/herdr-max/`).
+
+## accept
+
+Whenever an armed pane shows a choice dialog, the tool picks an option and
+confirms it.
+
+| mode | CLI | action | label | answers |
+|---|---|---|---|---|
+| all (default) | `--mode all` | `accept-toggle`, `accept-arm` | `⚡` | every dialog |
+| permissions only | `--mode permissions` | `accept-toggle-permissions`, `accept-arm-permissions` | `🔐` | permission and approval prompts; questions the agent asks you stay on screen |
+
+A dialog is a *question* when it carries a marker only `AskUserQuestion` /
+`ask_question` render (`Type something`, `Chat about this`, `Submit answers`,
+`Write-in...`, checkboxes, `Question n/m:`). It is a *permission* when it is the
+Antigravity artifact panel or has a Yes-style option and none of those markers.
+Anything else counts as a question, so permissions mode never answers a dialog
+it cannot classify.
+
+Choice order: first option matching `--prefer` (default `Recommended`,
+`Khuyến nghị`, `Đề xuất`, `Nên chọn`), else the first option starting with `Yes`,
+`Có`, `Đồng ý`, `Tiếp tục`, `Chấp nhận` or `OK`, else option 1.
+
+### CLI
+
+```bash
+herdr-max-accept w26:p42                      # by pane id
+herdr-max-accept my-agent                     # by agent name
+herdr-max-accept my-agent --mode permissions  # leave questions for me
+herdr-max-accept core:t17                     # herdr-core terminal
+herdr-max-accept my-agent --once | --dry-run | --timeout 1800
+```
+
+| flag | default | meaning |
+|---|---|---|
+| `--interval` | 1.0 | seconds between screen polls |
+| `--settle` | 1.5 | pause after sending keys |
+| `--cooldown` | 10 | seconds before re-answering an identical dialog |
+| `--lines` | 80 | screen lines read per poll |
+| `--prefer` | `Recommended\|Khuyến nghị` | regex for the preferred option |
+| `--mode` | `all` | `all` or `permissions` |
+| `--once` | off | exit after the first answer |
+| `--dry-run` | off | detect and log only |
+| `-q` | off | silence the log |
+
+Exit code 2 means the target could not be resolved.
+
+### Supervisor
+
+`accept/scripts/install-launchd.sh` writes
+`~/Library/LaunchAgents/dev.kuzco77.herdr-max-supervisor.plist` and starts it;
+`--uninstall` removes it. Linux: run `accept/scripts/supervisor.py` under a
+`systemd --user` unit with `Restart=always`. Re-run the installer after updating
+this repo: launchd runs the supervisor from this checkout.
+
+TUI panes are armed in `~/.local/state/herdr-max/accept/armed.json`. herdr-core
+terminals are armed by labels on the terminal itself (`accept=all|permissions`,
+`accept.at=<epoch>`). Remote terminals (`machine/tN`) are answered by the
+supervisor on their own machine, so install herdr-max there too; the local
+supervisor skips them unless `HERDR_ACCEPT_REMOTE=1`.
+
+Safety rules:
+
+- A pane only gets keys while its foreground process is a known agent
+  (`claude`, `agy`, `antigravity`; override `HERDR_ACCEPT_AGENTS`).
+- Each pane auto-disarms after a TTL (12 h, override `HERDR_ACCEPT_TTL` seconds).
+- Everything answered is logged to `~/.local/state/herdr-max/accept/supervisor.log`.
+- The arming toast warns when the supervisor heartbeat is stale, and in the app
+  when `core.ok` is missing or older than 90 s.
+
+Caveats: both modes approve whatever permission the agent asks for, including
+shell commands, so arm only panes whose work may run unattended. Rendering
+changes in Claude Code or Antigravity may need the regexes in
+`accept/herdr_accept_tool.py` updated; sample screens live in
+`accept/tests/test_parse.py` and `accept/tests/test_antigravity.py`.
+
+## Tests
+
+```bash
+(cd accept && python3 -m unittest discover -s tests -v)
+python3 -m unittest discover -s tests -v
+node --test accept/tests/js/ ids/tests/js/
+```
+
+## License
+
+MIT
