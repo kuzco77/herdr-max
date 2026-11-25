@@ -4,9 +4,10 @@
 #   scripts/install-herdr-app.sh              install / reinstall
 #   scripts/install-herdr-app.sh --uninstall
 #
-# Links the herdr-max-accept, herdr-max-ids and herdr-max-claude mods into the
-# app, clones the main layout as main-herdr-max with herdr-max-accept as the pane
-# header, and binds ctrl-a y / u / shift-y (accept), ctrl-a i (ids), ctrl-a c (claude).
+# Links the herdr-max-accept, herdr-max-ids, herdr-max-claude and herdr-max-nvim
+# mods into the app, clones the main layout as main-herdr-max with herdr-max-accept
+# as the pane header and herdr-max-nvim in its link_handlers, and binds
+# ctrl-a y / u / shift-y (accept), ctrl-a i (ids), ctrl-a c (claude).
 # The Herdr window must be open (layout commands go through it). Answering is
 # done by the launchd supervisor: accept/scripts/install-launchd.sh.
 #
@@ -28,7 +29,9 @@ mod_sources=(
   "accept/herdr-app/herdr-max-accept"
   "ids/herdr-app/herdr-max-ids"
   "claude/herdr-app/herdr-max-claude"
+  "nvim/herdr-app/herdr-max-nvim"
 )
+link_mod="herdr-max-nvim"
 layout_name="main-herdr-max"
 layout="$app_home/layouts/$layout_name.json"
 keys="$app_home/keys.json"
@@ -172,12 +175,13 @@ install() {
     [ -f "$layout" ] || die "layout.clone reported success but $layout does not exist"
   fi
   python3 "$config" set-header "$layout" "$mod"
+  python3 "$config" add-link-handler "$layout" "$link_mod"
   app_do layout.switch --name "$layout_name"
 
   python3 "$config" add-keys "$keys"
   wait_for_clean_status
 
-  echo "installed herdr-max mods (layout $layout_name, keys ctrl-a y / u / shift-y / i / c)"
+  echo "installed herdr-max mods (layout $layout_name, keys ctrl-a y / u / shift-y / i / c, file links open in nvim)"
 }
 
 command -v herdr-app >/dev/null || die "herdr-app not on PATH"

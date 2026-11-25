@@ -8,6 +8,7 @@ Three herdr tools in one plugin, for both the herdr TUI and the Herdr desktop ap
 | claude | `claude/` | popup: type a tab + Claude session name, pick an account (`clj` / `cls` / `cld`), Enter opens a new tab running `<alias> -n <name>` |
 | ids | `ids/` | popup listing the focused pane's workspace / tab / pane / agent ids, press a number to copy one; labels every TUI pane border `<name> - <pane id>` |
 | accept | `accept/` | auto-answer Claude Code and Antigravity CLI prompts on armed panes (all dialogs `⚡` or permissions only `🔐`), driven by a launchd supervisor |
+| nvim | `nvim/` | Herdr app only: Ctrl/Cmd-clicking a file link in a terminal opens it at its `:line:column` in the space's Neovim, or in a new `editor` tab when the space has none |
 
 ## Install
 
@@ -82,9 +83,10 @@ single-pane tabs: `[ui] pane_borders = "always"`.
 
 ## Herdr app
 
-`scripts/install-herdr-app.sh` links `herdr-max-accept`, `herdr-max-ids` and
-`herdr-max-claude` into `~/.config/herdr-app/mods`, clones the `main` layout as
-`main-herdr-max` with `herdr-max-accept` as the pane header, and binds:
+`scripts/install-herdr-app.sh` links `herdr-max-accept`, `herdr-max-ids`,
+`herdr-max-claude` and `herdr-max-nvim` into `~/.config/herdr-app/mods`, clones the
+`main` layout as `main-herdr-max` with `herdr-max-accept` as the pane header and
+`herdr-max-nvim` in its `link_handlers`, and binds:
 
 | key | effect |
 |---|---|
@@ -124,6 +126,24 @@ In the TUI, startup and pane / tab / workspace events relabel every pane border
 `<name> - <pane id>` (ids compact when panes close). `<name>` is your manual label,
 else the agent, else the foreground process. State lives in the plugin state dir
 (`~/.local/state/herdr/plugins/herdr-max/`).
+
+## nvim
+
+Ctrl-click (Cmd-click on macOS) a file path in a terminal, such as `src/app.ts:42:7`
+or `README.md#L12`. The link opens in the first Neovim found in the clicked
+terminal's space, searching tabs left to right, and that pane gets focus. When the
+space has no Neovim, or it refuses the file, a new `editor` tab starts
+`nvim +call cursor(L,C) <file>` in the space's folder.
+
+No Neovim config is needed. Every Neovim listens on its default server socket
+`$TMPDIR/nvim.$USER/<random>/nvim.<pid>.0`. The mod takes the pane's foreground
+pid from `hc get`, finds the socket of that process or its `nvim --embed` child,
+and sends the file with `nvim --server <socket> --remote-send`.
+
+URLs and links in remote terminals pass to the next handler, so Herdr's usual
+opener handles them. A Neovim started with a custom `--listen` path is not found,
+so a new tab opens instead. The new tab runs Neovim without a shell, so quitting
+Neovim ends the tab.
 
 ## accept
 
@@ -204,7 +224,7 @@ changes in Claude Code or Antigravity may need the regexes in
 ```bash
 (cd accept && python3 -m unittest discover -s tests -v)
 python3 -m unittest discover -s tests -v
-node --test accept/tests/js/ claude/tests/js/ ids/tests/js/
+node --test accept/tests/js/ claude/tests/js/ ids/tests/js/ nvim/tests/js/
 ```
 
 ## License

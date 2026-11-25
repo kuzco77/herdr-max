@@ -6,6 +6,7 @@ usage:
   herdr_app_config.py add-keys <keys.json>      bind ctrl-a y / u / shift-y / i / c (refuses conflicts)
   herdr_app_config.py remove-keys <keys.json>   unbind them (only if still ours)
   herdr_app_config.py set-header <layout.json> <mod>   frame panes with <mod> as header
+  herdr_app_config.py add-link-handler <layout.json> <mod>   let <mod> take Ctrl/Cmd-clicked links (kept in place if listed)
   herdr_app_config.py status-layout             print "layout" from `herdr-app status` JSON on stdin
   herdr_app_config.py status-errors             print "errors" from that JSON; exit 1 when any
   herdr_app_config.py terminal-addresses        print each "address" from `hc ls --json` on stdin
@@ -70,6 +71,17 @@ def set_header(node, mod: str) -> bool:
         for value in node:
             found = set_header(value, mod) or found
     return found
+
+
+def add_link_handler(layout: dict, mod: str) -> bool:
+    """Append `mod` to the layout's root `link_handlers`. False when it is already listed."""
+    handlers = layout.setdefault("link_handlers", [])
+    if not isinstance(handlers, list):
+        raise ValueError('"link_handlers" must be a list')
+    if mod in handlers:
+        return False
+    handlers.append(mod)
+    return True
 
 
 class ConfigError(Exception):
@@ -144,6 +156,13 @@ def _set_header(path: Path, mod: str) -> int:
     return 0
 
 
+def _add_link_handler(path: Path, mod: str) -> int:
+    layout = _load(path)
+    if add_link_handler(layout, mod):
+        _save(path, layout)
+    return 0
+
+
 def _status_layout() -> int:
     layout = _stdin_json().get("layout")
     if not isinstance(layout, str) or not layout:
@@ -184,6 +203,8 @@ def main(argv: List[str]) -> int:
             return _edit_keys(argv[0], Path(argv[1]))
         if len(argv) == 3 and argv[0] == "set-header":
             return _set_header(Path(argv[1]), argv[2])
+        if len(argv) == 3 and argv[0] == "add-link-handler":
+            return _add_link_handler(Path(argv[1]), argv[2])
         if argv == ["status-layout"]:
             return _status_layout()
         if argv == ["status-errors"]:

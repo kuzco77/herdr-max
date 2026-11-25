@@ -79,6 +79,27 @@ class HeaderTest(unittest.TestCase):
         self.assertFalse(config.set_header({"content": {"mod": "spaces"}}, "herdr-max-accept"))
 
 
+class LinkHandlerTest(unittest.TestCase):
+    def test_add_link_handler_creates_the_list(self) -> None:
+        layout = dict(LAYOUT)
+        self.assertTrue(config.add_link_handler(layout, "herdr-max-nvim"))
+        self.assertEqual(layout["link_handlers"], ["herdr-max-nvim"])
+
+    def test_add_link_handler_appends_after_existing_handlers(self) -> None:
+        layout = {"link_handlers": ["my-browser"]}
+        self.assertTrue(config.add_link_handler(layout, "herdr-max-nvim"))
+        self.assertEqual(layout["link_handlers"], ["my-browser", "herdr-max-nvim"])
+
+    def test_add_link_handler_keeps_a_listed_mod_where_it_is(self) -> None:
+        layout = {"link_handlers": ["herdr-max-nvim", "my-browser"]}
+        self.assertFalse(config.add_link_handler(layout, "herdr-max-nvim"))
+        self.assertEqual(layout["link_handlers"], ["herdr-max-nvim", "my-browser"])
+
+    def test_add_link_handler_rejects_a_non_list(self) -> None:
+        with self.assertRaises(ValueError):
+            config.add_link_handler({"link_handlers": "herdr-max-nvim"}, "herdr-max-nvim")
+
+
 def run_cli(*argv: str, stdin: str = "") -> "tuple[int, str, str]":
     out, err = io.StringIO(), io.StringIO()
     with redirect_stdout(out), redirect_stderr(err), mock.patch("sys.stdin", io.StringIO(stdin)):
@@ -191,6 +212,21 @@ class WriteCommandsTest(unittest.TestCase):
         layout.write_text('{"content": {"tab": "active", "pane": {}}}')
         self.assertEqual(run_cli("set-header", str(layout), "herdr-max-accept")[0], 0)
         self.assertEqual(json.loads(layout.read_text())["content"]["pane"]["header"]["content"], {"mod": "herdr-max-accept"})
+    def test_add_link_handler_rewrites_layout_file_once(self) -> None:
+        layout = Path(self.dir.name) / "main-herdr-max.json"
+        layout.write_text('{"content": {"tab": "active"}}')
+        self.assertEqual(run_cli("add-link-handler", str(layout), "herdr-max-nvim")[0], 0)
+        self.assertEqual(json.loads(layout.read_text())["link_handlers"], ["herdr-max-nvim"])
+        after_first = layout.read_bytes()
+        self.assertEqual(run_cli("add-link-handler", str(layout), "herdr-max-nvim")[0], 0)
+        self.assertEqual(layout.read_bytes(), after_first)
+
+    def test_add_link_handler_missing_layout_fails_and_is_not_created(self) -> None:
+        layout = Path(self.dir.name) / "main-herdr-max.json"
+        code, _, err = run_cli("add-link-handler", str(layout), "herdr-max-nvim")
+        self.assertEqual(code, 1)
+        self.assertIn("no such file", err)
+        self.assertFalse(layout.exists())
 
 
 class StatusTest(unittest.TestCase):
