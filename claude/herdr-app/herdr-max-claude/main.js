@@ -1,6 +1,7 @@
 // One popup: type the tab + Claude session name, pick an account (clj / cls / cld),
 // press Enter. Opens a new tab with that name running `<alias> -n <name>`, so the
 // Claude session name matches the tab. Opened from tmux-prefix (ctrl-a c).
+// Claude opens with the name typed in its prompt, not sent, ready for more detail.
 //
 // Keys: type = name, up/down or tab/shift-tab = account, Enter = open, Esc = cancel.
 // The aliases are zsh functions (~/.zshrc.local), so the tab runs them via `zsh -ic`.
@@ -8,6 +9,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { closeOverlay, props, run, theme } from "herdr";
+import { launchArgv } from "./command.js";
 
 const ACCOUNTS = [
   { alias: "clj", owner: "jake" },
@@ -16,10 +18,6 @@ const ACCOUNTS = [
 ];
 
 const DEFAULT_NAME = "claude";
-
-function shellQuote(text) {
-  return `'${text.replace(/'/g, `'\\''`)}'`;
-}
 
 export default class ClaudeLauncher extends View {
   init(_props, cx) {
@@ -42,11 +40,9 @@ export default class ClaudeLauncher extends View {
   }
 
   launch() {
-    const account = ACCOUNTS[this.selected];
     const name = this.input.value().trim();
-    const command = name ? `${account.alias} -n ${shellQuote(name)}` : account.alias;
     this.dismiss();
-    run("tab.new", { name: name || DEFAULT_NAME, argv: ["zsh", "-ic", command] });
+    run("tab.new", { name: name || DEFAULT_NAME, argv: launchArgv(ACCOUNTS[this.selected].alias, name) });
   }
 
   key(e, cx) {

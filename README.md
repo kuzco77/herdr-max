@@ -112,6 +112,11 @@ account, Enter opens the tab, Esc cancels. An empty name opens a tab called
 `claude` with no session name. The aliases are zsh functions, so the TUI types
 the command into the new tab's shell and the app runs it via `zsh -ic`.
 
+In the app, Claude opens with the name already typed in its prompt, not sent, so
+you can add detail and press Enter. The name is queued as terminal input before
+Claude starts (`TIOCSTI`); where the OS refuses that (Linux 6.2+ by default) the
+prompt opens empty. The TUI popup does not prefill.
+
 ## ids
 
 Popup: press `1`-`7` to copy one id, `a` for all on one line, `q` / Esc to close.
@@ -199,7 +204,7 @@ changes in Claude Code or Antigravity may need the regexes in
 ```bash
 (cd accept && python3 -m unittest discover -s tests -v)
 python3 -m unittest discover -s tests -v
-node --test accept/tests/js/ ids/tests/js/
+node --test accept/tests/js/ claude/tests/js/ ids/tests/js/
 ```
 
 ## License
