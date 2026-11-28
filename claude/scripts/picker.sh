@@ -68,7 +68,7 @@ launch() {
   exit 0
 }
 
-# Read one escape sequence after ESC. Empty = a bare Esc press.
+# Empty result means a bare Esc press, not an escape sequence.
 read_escape() {
   local seq="" ch
   while IFS= read -rsn1 -t 0.05 ch; do
