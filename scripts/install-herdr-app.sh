@@ -4,10 +4,11 @@
 #   scripts/install-herdr-app.sh              install / reinstall
 #   scripts/install-herdr-app.sh --uninstall
 #
-# Links the herdr-max-accept, herdr-max-ids, herdr-max-claude and herdr-max-nvim
-# mods into the app, clones the main layout as main-herdr-max with herdr-max-accept
-# as the pane header and herdr-max-nvim in its link_handlers, and binds
-# ctrl-a y / u / shift-y (accept), ctrl-a i (ids), ctrl-a c (claude).
+# Links the herdr-max-accept, herdr-max-ids, herdr-max-claude, herdr-max-claude-restore
+# and herdr-max-nvim mods into the app, clones the main layout as main-herdr-max with
+# herdr-max-accept as the pane header and herdr-max-nvim in its link_handlers, and binds
+# ctrl-a y / u / shift-y (accept), ctrl-a i (ids), ctrl-a c (claude),
+# ctrl-a r (restore Claude sessions).
 # The Herdr window must be open (layout commands go through it). Answering is
 # done by the launchd supervisor: accept/scripts/install-launchd.sh.
 #
@@ -29,6 +30,7 @@ mod_sources=(
   "accept/herdr-app/herdr-max-accept"
   "ids/herdr-app/herdr-max-ids"
   "claude/herdr-app/herdr-max-claude"
+  "claude/herdr-app/herdr-max-claude-restore"
   "nvim/herdr-app/herdr-max-nvim"
 )
 link_mod="herdr-max-nvim"
@@ -181,7 +183,7 @@ install() {
   python3 "$config" add-keys "$keys"
   wait_for_clean_status
 
-  echo "installed herdr-max mods (layout $layout_name, keys ctrl-a y / u / shift-y / i / c, file links open in nvim)"
+  echo "installed herdr-max mods (layout $layout_name, keys ctrl-a y / u / shift-y / i / c / r, file links open in nvim)"
 }
 
 command -v herdr-app >/dev/null || die "herdr-app not on PATH"

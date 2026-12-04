@@ -84,13 +84,15 @@ single-pane tabs: `[ui] pane_borders = "always"`.
 ## Herdr app
 
 `scripts/install-herdr-app.sh` links `herdr-max-accept`, `herdr-max-ids`,
-`herdr-max-claude` and `herdr-max-nvim` into `~/.config/herdr-app/mods`, clones the
+`herdr-max-claude`, `herdr-max-claude-restore` and `herdr-max-nvim` into
+`~/.config/herdr-app/mods`, clones the
 `main` layout as `main-herdr-max` with `herdr-max-accept` as the pane header and
 `herdr-max-nvim` in its `link_handlers`, and binds:
 
 | key | effect |
 |---|---|
 | `ctrl-a c` | claude launcher (`mod.open:herdr-max-claude`) |
+| `ctrl-a r` | restore Claude sessions into their tabs (`mod.open:herdr-max-claude-restore`) |
 | `ctrl-a i` | ids popup (`mod.open:herdr-max-ids`) |
 | `ctrl-a y` | auto-accept: toggle all dialogs on the focused pane (`⚡`) |
 | `ctrl-a u` | auto-accept: toggle permissions only (`🔐`) |
@@ -118,6 +120,25 @@ In the app, Claude opens with the name already typed in its prompt, not sent, so
 you can add detail and press Enter. The name is queued as terminal input before
 Claude starts (`TIOCSTI`); where the OS refuses that (Linux 6.2+ by default) the
 prompt opens empty. The TUI popup does not prefill.
+
+### Restore Claude sessions (app only)
+
+When Claude has exited but its tabs remain (a restart, a crash), the tabs keep a
+shell but no Claude. `ctrl-a r` lists every named tab on this computer that runs
+no Claude and whose name is a Claude session name (`-n` from the launcher, or
+`/rename`). `Enter` / `a` restores all of them, `t` only the current tab, `Esc`
+cancels. Each tab's shell runs `cd <session folder> && <alias> --resume <session id>`.
+
+- The alias is the account that owns the session: its `session-owner` record is
+  matched against `oauthAccount.accountUuid` in `~/.claude-jake/.claude.json`
+  (`clj`), `~/.claude-james` (`cls`), `~/.claude-daniel` (`cld`), then
+  `~/.claude.json` (`claude`). No owner falls back to `claude`.
+- When several sessions share the name, the most recently written one wins.
+- A name still used by a tab running Claude is skipped, so a live session is never
+  opened twice. Of idle tabs sharing a name, the current tab wins, else the first.
+- Remote spaces are left alone. `sessions.py` in the mod folder reads
+  `~/.claude/projects`; on a large history the lookup takes a few seconds.
+
 
 ## ids
 
