@@ -3,7 +3,7 @@
 
 usage:
   herdr_app_config.py check-keys <keys.json>    exit 1 when keys.json is unreadable or a key is taken
-  herdr_app_config.py add-keys <keys.json>      bind ctrl-a y / u / shift-y / i / c (refuses conflicts)
+  herdr_app_config.py add-keys <keys.json>      bind ctrl-a y / u / shift-y / i / c / r (refuses conflicts)
   herdr_app_config.py remove-keys <keys.json>   unbind them (only if still ours)
   herdr_app_config.py set-header <layout.json> <mod>   frame panes with <mod> as header
   herdr_app_config.py add-link-handler <layout.json> <mod>   let <mod> take Ctrl/Cmd-clicked links (kept in place if listed)
@@ -30,6 +30,7 @@ KEYS: Dict[str, str] = {
     "ctrl-a shift-y": "herdr-max-accept.disarm-all",
     "ctrl-a i": "mod.open:herdr-max-ids",
     "ctrl-a c": "mod.open:herdr-max-claude",
+    "ctrl-a r": "mod.open:herdr-max-claude-restore",
 }
 DEFAULT_HEADER = {"height": 30, "position": "top", "reveal": "always"}
 

@@ -40,6 +40,7 @@ class KeysTest(unittest.TestCase):
         self.assertEqual(keys["global"]["ctrl-a shift-y"], "herdr-max-accept.disarm-all")
         self.assertEqual(keys["global"]["ctrl-a i"], "mod.open:herdr-max-ids")
         self.assertEqual(keys["global"]["ctrl-a c"], "mod.open:herdr-max-claude")
+        self.assertEqual(keys["global"]["ctrl-a r"], "mod.open:herdr-max-claude-restore")
         self.assertEqual(keys["global"]["ctrl-a t"], "tab.new")
 
     def test_add_keys_refuses_conflicts_and_changes_nothing(self) -> None:
