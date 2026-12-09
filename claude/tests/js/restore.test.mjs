@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { candidateTabs, restorable, resumeCommand } from "../../herdr-app/herdr-max-claude-restore/restore.js";
+import { byMachine, candidateTabs, restorable, resumeCommand } from "../../herdr-app/herdr-max-claude-restore/restore.js";
 
 const shell = { key: "shell", shell: true };
 const nvim = { key: "nvim", shell: false };
@@ -22,7 +22,7 @@ function pane(tabId, terminal, program, app = null) {
 test("picks named tabs whose shell is idle", () => {
   const spaces = [space("api", [tab("t1", "fix login"), tab("t2", "2", false)])];
   const panes = [pane("t1", "t10", nvim), pane("t1", "t11", shell), pane("t2", "t20", shell)];
-  assert.deepEqual(candidateTabs(spaces, panes), [{ tab: "t1", name: "fix login", space: "api", terminal: "t11" }]);
+  assert.deepEqual(candidateTabs(spaces, panes), [{ tab: "t1", name: "fix login", space: "api", machine: null, terminal: "t11" }]);
 });
 
 test("skips tabs still running Claude and every tab sharing their name", () => {
@@ -35,13 +35,35 @@ test("skips tabs still running Claude and every tab sharing their name", () => {
   assert.deepEqual(candidateTabs(spaces, panes), []);
 });
 
-test("first tab wins a shared name; tabs without a shell and remote spaces are left alone", () => {
-  const spaces = [
-    space("remote", [tab("r1", "x")], "vps"),
-    space("a", [tab("t1", "x"), tab("t2", "x"), tab("t3", "no shell")]),
-  ];
-  const panes = [pane("r1", "vps/t1", shell), pane("t1", "t10", shell), pane("t2", "t20", shell), pane("t3", "t30", nvim)];
+test("first tab wins a shared name; tabs without a shell are left alone", () => {
+  const spaces = [space("a", [tab("t1", "x"), tab("t2", "x"), tab("t3", "no shell")])];
+  const panes = [pane("t1", "t10", shell), pane("t2", "t20", shell), pane("t3", "t30", nvim)];
   assert.deepEqual(candidateTabs(spaces, panes).map((c) => c.terminal), ["t10"]);
+});
+
+test("remote tabs are candidates; names only clash on the same machine", () => {
+  const spaces = [
+    space("local", [tab("l1", "x"), tab("l2", "y")]),
+    space("sp-agent", [tab("vps/r1", "x"), tab("vps/r2", "y"), tab("vps/r3", "update the flow")], "vps"),
+  ];
+  const panes = [
+    pane("l1", "t10", claude, "claude-code"),
+    pane("l2", "t20", shell),
+    pane("vps/r1", "vps/t1", shell),
+    pane("vps/r2", "vps/t2", shell),
+    pane("vps/r3", "vps/t3", shell),
+  ];
+  assert.deepEqual(
+    candidateTabs(spaces, panes, "vps/r3").map((c) => [c.machine, c.name, c.terminal]),
+    [[null, "y", "t20"], ["vps", "x", "vps/t1"], ["vps", "y", "vps/t2"], ["vps", "update the flow", "vps/t3"]],
+  );
+});
+
+test("byMachine groups candidates for one lookup per machine", () => {
+  const c = (machine, name) => ({ tab: name, name, space: "s", machine, terminal: name });
+  const groups = byMachine([c(null, "a"), c("vps", "b"), c(null, "d")]);
+  assert.deepEqual([...groups.keys()], [null, "vps"]);
+  assert.deepEqual(groups.get(null).map((x) => x.name), ["a", "d"]);
 });
 
 test("the focused tab wins a shared name; the list keeps tab order", () => {

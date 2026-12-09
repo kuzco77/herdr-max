@@ -124,21 +124,24 @@ prompt opens empty. The TUI popup does not prefill.
 ### Restore Claude sessions (app only)
 
 When Claude has exited but its tabs remain (a restart, a crash), the tabs keep a
-shell but no Claude. `ctrl-a r` lists every named tab on this computer that runs
+shell but no Claude. `ctrl-a r` lists every named tab, local or remote, that runs
 no Claude and whose name is a Claude session name (`-n` from the launcher, or
 `/rename`). `Enter` / `a` restores all of them, `t` only the current tab, `Esc`
 cancels. Each tab's shell runs `cd <session folder> && <alias> --resume <session id>`.
 
 - The alias is the account that owns the session: its `session-owner` record is
-  matched against `oauthAccount.accountUuid` in `~/.claude-jake/.claude.json`
-  (`clj`), `~/.claude-james` (`cls`), `~/.claude-daniel` (`cld`), then
-  `~/.claude.json` (`claude`). No owner falls back to `claude`.
+  matched, on the tab's machine, against `oauthAccount.accountUuid` in
+  `~/.claude-jake/.claude.json` (`clj`), `~/.claude-james` (`cls`),
+  `~/.claude-daniel` (`cld`), then `~/.claude.json` (`claude`). No owner falls
+  back to `claude`.
 - When several sessions share the name, the most recently written one wins.
-- A name still used by a tab running Claude is skipped, so a live session is never
-  opened twice. Of idle tabs sharing a name, the current tab wins, else the first.
-- Remote spaces are left alone. `sessions.py` in the mod folder reads
-  `~/.claude/projects`; on a large history the lookup takes a few seconds.
-
+- A name still used by a tab running Claude on the same machine is skipped, so a
+  live session is never opened twice. Of idle tabs sharing a name, the current tab
+  wins, else the first.
+- `sessions.py` reads `~/.claude/projects` on each machine that has candidate
+  tabs, sent as `python3 -c` through `hc`, so a remote needs only `python3`. On a
+  large history the lookup takes a few seconds. A machine that cannot be reached
+  is reported in the dialog; the other machines' tabs still restore.
 
 ## ids
 
