@@ -3,7 +3,8 @@
 
 usage:
   herdr_app_config.py check-keys <keys.json>    exit 1 when keys.json is unreadable or a key is taken
-  herdr_app_config.py add-keys <keys.json>      bind ctrl-a y / u / shift-y / i / c / r (refuses conflicts)
+  herdr_app_config.py add-keys <keys.json>      bind ctrl-a (prefix popup) and ctrl-a y / u / shift-y / i / c / r
+                                                (refuses conflicts; a tmux-prefix binding is not one)
   herdr_app_config.py remove-keys <keys.json>   unbind them (only if still ours)
   herdr_app_config.py set-header <layout.json> <mod>   frame panes with <mod> as header
   herdr_app_config.py add-link-handler <layout.json> <mod>   let <mod> take Ctrl/Cmd-clicked links (kept in place if listed)
@@ -24,37 +25,60 @@ import sys
 from pathlib import Path
 from typing import Dict, List
 
-KEYS: Dict[str, str] = {
-    "ctrl-a y": "herdr-max-accept.toggle",
-    "ctrl-a u": "herdr-max-accept.toggle-permissions",
-    "ctrl-a shift-y": "herdr-max-accept.disarm-all",
-    "ctrl-a i": "mod.open:herdr-max-ids",
-    "ctrl-a c": "mod.open:herdr-max-claude",
-    "ctrl-a r": "mod.open:herdr-max-claude-restore",
+PREFIX_MOD = "herdr-max-prefix"
+OPEN_PREFIX = "mod.open:" + PREFIX_MOD
+# keys.json section -> {key: command}. "mod:<name>" applies while that mod has focus.
+KEYS: Dict[str, Dict[str, str]] = {
+    "global": {
+        "ctrl-a": OPEN_PREFIX,
+        "ctrl-a y": "herdr-max-accept.toggle",
+        "ctrl-a u": "herdr-max-accept.toggle-permissions",
+        "ctrl-a shift-y": "herdr-max-accept.disarm-all",
+        "ctrl-a i": "mod.open:herdr-max-ids",
+        "ctrl-a c": "mod.open:herdr-max-claude",
+        "ctrl-a r": "mod.open:herdr-max-claude-restore",
+    },
+    "terminal": {"ctrl-a": OPEN_PREFIX},
+    "mod:" + PREFIX_MOD: {"ctrl-a": PREFIX_MOD + ".send-prefix"},
 }
+# Bindings of the personal tmux-prefix mod that herdr-max-prefix replaces.
+LEGACY_COMMANDS = {"mod.open:tmux-prefix", "tmux-prefix.send-prefix"}
 DEFAULT_HEADER = {"height": 30, "position": "top", "reveal": "always"}
 
 
-def _bound(keys: dict) -> dict:
-    bound = keys.setdefault("global", {})
+def _section(keys: dict, name: str) -> dict:
+    bound = keys.get(name, {})
     if not isinstance(bound, dict):
-        raise ValueError('"global" must be an object')
+        raise ValueError('"%s" must be an object' % name)
     return bound
 
 
+def _label(section: str, key: str) -> str:
+    return key if section == "global" else "%s: %s" % (section, key)
+
+
 def add_keys(keys: dict) -> List[str]:
-    bound = _bound(keys)
-    conflicts = [key for key, command in KEYS.items() if key in bound and bound[key] != command]
+    """Bind KEYS, replacing legacy commands. Returns the conflicts; nothing is changed when there are any."""
+    conflicts = [
+        _label(section, key)
+        for section, wanted in KEYS.items()
+        for key, command in wanted.items()
+        if _section(keys, section).get(key, command) not in (command, *LEGACY_COMMANDS)
+    ]
     if not conflicts:
-        bound.update(KEYS)
+        for section, wanted in KEYS.items():
+            keys.setdefault(section, {}).update(wanted)
     return conflicts
 
 
 def remove_keys(keys: dict) -> None:
-    bound = _bound(keys)
-    for key, command in KEYS.items():
-        if bound.get(key) == command:
+    for section, wanted in KEYS.items():
+        bound = _section(keys, section)
+        ours = [key for key, command in wanted.items() if bound.get(key) == command]
+        for key in ours:
             del bound[key]
+        if ours and not bound:
+            del keys[section]
 
 
 def set_header(node, mod: str) -> bool:

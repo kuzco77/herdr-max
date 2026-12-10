@@ -83,7 +83,7 @@ single-pane tabs: `[ui] pane_borders = "always"`.
 
 ## Herdr app
 
-`scripts/install-herdr-app.sh` links `herdr-max-accept`, `herdr-max-ids`,
+`scripts/install-herdr-app.sh` links `herdr-max-prefix`, `herdr-max-accept`, `herdr-max-ids`,
 `herdr-max-claude`, `herdr-max-claude-restore` and `herdr-max-nvim` into
 `~/.config/herdr-app/mods`, clones the
 `main` layout as `main-herdr-max` with `herdr-max-accept` as the pane header and
@@ -91,6 +91,7 @@ single-pane tabs: `[ui] pane_borders = "always"`.
 
 | key | effect |
 |---|---|
+| `ctrl-a` | prefix popup (`mod.open:herdr-max-prefix`), tmux-style, see below |
 | `ctrl-a c` | claude launcher (`mod.open:herdr-max-claude`) |
 | `ctrl-a r` | restore Claude sessions into their tabs (`mod.open:herdr-max-claude-restore`) |
 | `ctrl-a i` | ids popup (`mod.open:herdr-max-ids`) |
@@ -98,7 +99,28 @@ single-pane tabs: `[ui] pane_borders = "always"`.
 | `ctrl-a u` | auto-accept: toggle permissions only (`🔐`) |
 | `ctrl-a shift-y` | auto-accept: disarm every herdr-core terminal |
 
-If a `tmux-prefix` mod owns `ctrl-a`, point its bindings at the same commands.
+`ctrl-a` is bound in the `global` and `terminal` sections. Inside the popup,
+`ctrl-a` again sends a literal `ctrl-a` to the focused terminal
+(`mod:herdr-max-prefix` section). The popup waits for one key:
+
+| key | effect |
+|---|---|
+| `t` / `T` / `X` | new / rename / close tab |
+| `1`-`9` | select tab 1-9 |
+| `v` / `h` | split right / down |
+| `x` / `z` | close / zoom pane |
+| arrows | focus pane (repeatable for 500 ms) |
+| `H` `J` `K` `L` | swap pane left / down / up / right (repeatable) |
+| `N` / `W` / `D` | new / rename / close space |
+| `G` | new worktree |
+| `w` / `g` | space picker |
+| `s` / `b` | settings / toggle sidebar |
+| `c` `r` `i` `y` `u` `Y` | the herdr-max actions in the table above |
+| `?` | show every binding |
+
+The bindings live in `BINDINGS` in `prefix/herdr-app/herdr-max-prefix/main.js`.
+An older personal `tmux-prefix` mod is replaced: its `ctrl-a` bindings in
+`keys.json` are rebound to `herdr-max-prefix`, and its folder is left in place unused.
 
 The installer checks `keys.json` first and stops before changing anything when
 the file is missing, invalid, or already binds one of the keys to something else.

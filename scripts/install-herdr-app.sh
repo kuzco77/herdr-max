@@ -4,11 +4,13 @@
 #   scripts/install-herdr-app.sh              install / reinstall
 #   scripts/install-herdr-app.sh --uninstall
 #
-# Links the herdr-max-accept, herdr-max-ids, herdr-max-claude, herdr-max-claude-restore
-# and herdr-max-nvim mods into the app, clones the main layout as main-herdr-max with
-# herdr-max-accept as the pane header and herdr-max-nvim in its link_handlers, and binds
+# Links the herdr-max-prefix, herdr-max-accept, herdr-max-ids, herdr-max-claude,
+# herdr-max-claude-restore and herdr-max-nvim mods into the app, clones the main layout
+# as main-herdr-max with herdr-max-accept as the pane header and herdr-max-nvim in its
+# link_handlers, and binds ctrl-a (prefix popup: tabs, panes, spaces, ...),
 # ctrl-a y / u / shift-y (accept), ctrl-a i (ids), ctrl-a c (claude),
 # ctrl-a r (restore Claude sessions).
+# Bindings of the old tmux-prefix mod are replaced, not reported as conflicts.
 # The Herdr window must be open (layout commands go through it). Answering is
 # done by the launchd supervisor: accept/scripts/install-launchd.sh.
 #
@@ -27,6 +29,7 @@ state_dir="${HERDR_ACCEPT_STATE_DIR:-$HOME/.local/state/herdr-max/accept}"
 prev_layout_file="$state_dir/herdr-app-prev-layout"
 mod="herdr-max-accept"
 mod_sources=(
+  "prefix/herdr-app/herdr-max-prefix"
   "accept/herdr-app/herdr-max-accept"
   "ids/herdr-app/herdr-max-ids"
   "claude/herdr-app/herdr-max-claude"
