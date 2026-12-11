@@ -25,7 +25,7 @@ import accept_state as state  # noqa: E402
 import herdr_api as herdr  # noqa: E402
 from herdr_accept_tool import MODE_ALL, MODE_PERMISSIONS, HerdrError  # noqa: E402
 
-SUPERVISOR_HINT = "supervisor not running: run accept/scripts/install-supervisor.sh"
+SUPERVISOR_HINT = "supervisor not running: run ./setup in the herdr-max checkout"
 ACTION_MODES = {
     "toggle": MODE_ALL,
     "arm": MODE_ALL,

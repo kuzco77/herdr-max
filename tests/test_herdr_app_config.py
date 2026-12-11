@@ -52,11 +52,12 @@ class KeysTest(unittest.TestCase):
 
     def test_add_keys_replaces_tmux_prefix_bindings(self) -> None:
         keys = {
-            "global": {"ctrl-a": "mod.open:tmux-prefix"},
+            "global": {"ctrl-a": "mod.open:tmux-prefix", "ctrl-a y": "accept-header.toggle"},
             "terminal": {"ctrl-a": "mod.open:tmux-prefix"},
         }
         self.assertEqual(config.add_keys(keys), [])
         self.assertEqual(keys["global"]["ctrl-a"], "mod.open:herdr-max-prefix")
+        self.assertEqual(keys["global"]["ctrl-a y"], "herdr-max-accept.toggle")
         self.assertEqual(keys["terminal"]["ctrl-a"], "mod.open:herdr-max-prefix")
 
     def test_add_keys_reports_conflicts_outside_global_with_their_section(self) -> None:
@@ -258,6 +259,7 @@ class WriteCommandsTest(unittest.TestCase):
         layout.write_text('{"content": {"tab": "active", "pane": {}}}')
         self.assertEqual(run_cli("set-header", str(layout), "herdr-max-accept")[0], 0)
         self.assertEqual(json.loads(layout.read_text())["content"]["pane"]["header"]["content"], {"mod": "herdr-max-accept"})
+
     def test_add_link_handler_rewrites_layout_file_once(self) -> None:
         layout = Path(self.dir.name) / "main-herdr-max.json"
         layout.write_text('{"content": {"tab": "active"}}')
@@ -325,6 +327,37 @@ class TerminalAddressesTest(unittest.TestCase):
             self.assertEqual(code, 1, stdin)
             self.assertEqual(out, "", stdin)
             self.assertTrue(err, stdin)
+
+
+class LegacyTest(unittest.TestCase):
+    def test_remove_legacy_keys_keeps_everything_else(self) -> None:
+        keys = {"global": {
+            "ctrl-a y": "accept-header.toggle",
+            "ctrl-a i": "mod.open:ids",
+            "ctrl-a c": "mod.open:claude-launcher",
+            "ctrl-a t": "tab.new",
+        }}
+        self.assertEqual(sorted(config.remove_legacy_keys(keys)), ["ctrl-a c", "ctrl-a i", "ctrl-a y"])
+        self.assertEqual(keys, {"global": {"ctrl-a t": "tab.new"}})
+
+    def test_remove_legacy_keys_unbinds_tmux_prefix_everywhere(self) -> None:
+        keys = {
+            "global": {"ctrl-a": "mod.open:tmux-prefix", "cmd-t": "tab.new"},
+            "terminal": {"ctrl-a": "mod.open:tmux-prefix", "cmd-c": "terminal.copy"},
+            "mod:tmux-prefix": {"ctrl-a": "tmux-prefix.send-prefix"},
+        }
+        self.assertEqual(
+            sorted(config.remove_legacy_keys(keys)),
+            ["ctrl-a", "mod:tmux-prefix: ctrl-a", "terminal: ctrl-a"],
+        )
+        self.assertEqual(keys, {"global": {"cmd-t": "tab.new"}, "terminal": {"cmd-c": "terminal.copy"}})
+
+    def test_cli_remove_legacy_keys(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            keys = Path(tmp) / "keys.json"
+            keys.write_text(json.dumps({"global": {"ctrl-a u": "accept-header.toggle-permissions"}}))
+            self.assertEqual(run_cli("remove-legacy-keys", str(keys))[0], 0)
+            self.assertEqual(json.loads(keys.read_text()), {"global": {}})
 
 
 if __name__ == "__main__":
