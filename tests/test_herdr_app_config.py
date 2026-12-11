@@ -124,6 +124,28 @@ class LinkHandlerTest(unittest.TestCase):
             config.add_link_handler({"link_handlers": "herdr-max-nvim"}, "herdr-max-nvim")
 
 
+class OptionTest(unittest.TestCase):
+    def test_set_option_appends_after_existing_options(self) -> None:
+        layout = {"options": {"compact": {"kind": "switch", "label": "Compact", "default": False}}}
+        self.assertTrue(config.set_option(layout, config.FILE_LINKS_KEY, config.FILE_LINKS_OPTION))
+        self.assertEqual(list(layout["options"]), ["compact", "file_links"])
+        self.assertEqual(layout["options"]["file_links"]["default"], "nvim")
+
+    def test_set_option_replaces_an_outdated_declaration(self) -> None:
+        layout = {"options": {"file_links": {"kind": "switch", "label": "Old", "default": True}}}
+        self.assertTrue(config.set_option(layout, config.FILE_LINKS_KEY, config.FILE_LINKS_OPTION))
+        self.assertEqual(layout["options"]["file_links"], config.FILE_LINKS_OPTION)
+        self.assertFalse(config.set_option(layout, config.FILE_LINKS_KEY, config.FILE_LINKS_OPTION))
+
+    def test_file_links_choices_match_the_nvim_mod(self) -> None:
+        values = [choice["value"] for choice in config.FILE_LINKS_OPTION["choices"]]
+        self.assertEqual(values, ["nvim", "system", "ask"])
+
+    def test_set_option_rejects_a_non_object(self) -> None:
+        with self.assertRaises(ValueError):
+            config.set_option({"options": []}, config.FILE_LINKS_KEY, config.FILE_LINKS_OPTION)
+
+
 def run_cli(*argv: str, stdin: str = "") -> "tuple[int, str, str]":
     out, err = io.StringIO(), io.StringIO()
     with redirect_stdout(out), redirect_stderr(err), mock.patch("sys.stdin", io.StringIO(stdin)):
@@ -251,6 +273,16 @@ class WriteCommandsTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("no such file", err)
         self.assertFalse(layout.exists())
+
+
+    def test_set_file_links_option_rewrites_layout_file_once(self) -> None:
+        layout = Path(self.dir.name) / "main-herdr-max.json"
+        layout.write_text('{"content": {"tab": "active"}}')
+        self.assertEqual(run_cli("set-file-links-option", str(layout))[0], 0)
+        self.assertEqual(json.loads(layout.read_text())["options"]["file_links"], config.FILE_LINKS_OPTION)
+        after_first = layout.read_bytes()
+        self.assertEqual(run_cli("set-file-links-option", str(layout))[0], 0)
+        self.assertEqual(layout.read_bytes(), after_first)
 
 
 class StatusTest(unittest.TestCase):

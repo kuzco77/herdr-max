@@ -6,10 +6,11 @@
 #
 # Links the herdr-max-prefix, herdr-max-accept, herdr-max-ids, herdr-max-claude,
 # herdr-max-claude-restore and herdr-max-nvim mods into the app, clones the main layout
-# as main-herdr-max with herdr-max-accept as the pane header and herdr-max-nvim in its
-# link_handlers, and binds ctrl-a (prefix popup: tabs, panes, spaces, ...),
-# ctrl-a y / u / shift-y (accept), ctrl-a i (ids), ctrl-a c (claude),
-# ctrl-a r (restore Claude sessions).
+# as main-herdr-max with herdr-max-accept as the pane header, herdr-max-nvim in its
+# link_handlers and a Settings > Look option "Open file links in" (Neovim / System
+# default / Ask), and binds
+# ctrl-a (prefix popup: tabs, panes, spaces, ...), ctrl-a y / u / shift-y (accept),
+# ctrl-a i (ids), ctrl-a c (claude), ctrl-a r (restore Claude sessions).
 # Bindings of the old tmux-prefix mod are replaced, not reported as conflicts.
 # The Herdr window must be open (layout commands go through it). Answering is
 # done by the launchd supervisor: accept/scripts/install-launchd.sh.
@@ -181,12 +182,13 @@ install() {
   fi
   python3 "$config" set-header "$layout" "$mod"
   python3 "$config" add-link-handler "$layout" "$link_mod"
+  python3 "$config" set-file-links-option "$layout"
   app_do layout.switch --name "$layout_name"
 
   python3 "$config" add-keys "$keys"
   wait_for_clean_status
 
-  echo "installed herdr-max mods (layout $layout_name, keys ctrl-a y / u / shift-y / i / c / r, file links open in nvim)"
+  echo "installed herdr-max mods (layout $layout_name, keys ctrl-a and ctrl-a y / u / shift-y / i / c / r, file links: Settings > Look > Open file links in)"
 }
 
 command -v herdr-app >/dev/null || die "herdr-app not on PATH"

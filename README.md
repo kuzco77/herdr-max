@@ -86,8 +86,8 @@ single-pane tabs: `[ui] pane_borders = "always"`.
 `scripts/install-herdr-app.sh` links `herdr-max-prefix`, `herdr-max-accept`, `herdr-max-ids`,
 `herdr-max-claude`, `herdr-max-claude-restore` and `herdr-max-nvim` into
 `~/.config/herdr-app/mods`, clones the
-`main` layout as `main-herdr-max` with `herdr-max-accept` as the pane header and
-`herdr-max-nvim` in its `link_handlers`, and binds:
+`main` layout as `main-herdr-max` with `herdr-max-accept` as the pane header,
+`herdr-max-nvim` in its `link_handlers` and an "Open file links in" option, and binds:
 
 | key | effect |
 |---|---|
@@ -180,6 +180,18 @@ or `README.md#L12`. The link opens in the first Neovim found in the clicked
 terminal's space, searching tabs left to right, and that pane gets focus. When the
 space has no Neovim, or it refuses the file, a new `editor` tab starts
 `nvim +call cursor(L,C) <file>` in the space's folder.
+
+Settings > Look > "Open file links in" picks where file links go:
+
+| choice | click |
+|---|---|
+| Neovim (default) | as above |
+| System default | passes to Herdr's usual opener (Finder or the file's default app on macOS) |
+| Ask each time | a popup at the pointer: `1`/`n`/Enter opens in Neovim, `2`/`s` with the machine's default app (`open`, `xdg-open` or `start`), Esc closes |
+
+The choice applies at once and is saved in `settings.json`. The option is declared
+on the `main-herdr-max` layout; other layouts keep Neovim. The system opener ignores
+`:line:column`.
 
 No Neovim config is needed. Every Neovim listens on its default server socket
 `$TMPDIR/nvim.$USER/<random>/nvim.<pid>.0`. The mod takes the pane's foreground

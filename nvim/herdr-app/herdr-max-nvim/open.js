@@ -15,6 +15,19 @@ for p in "$1" $(pgrep -P "$1"); do
 done
 exit 1`;
 
+/** Where the layout's `file_links` option (Settings > Look) sends file links: "nvim",
+ *  "system" (Herdr's usual opener) or "ask" (a popup offers both). Neovim when unset. */
+export function fileLinksMode(options) {
+  return ["system", "ask"].includes(options.file_links) ? options.file_links : "nvim";
+}
+
+/** [command, args] that opens `path` with the machine's default app on `platform`. */
+export function systemOpenCommand(platform, path) {
+  if (platform === "macos") return ["open", [path]];
+  if (platform === "windows") return ["cmd", ["/c", "start", "", path]];
+  return ["xdg-open", [path]];
+}
+
 /** Terminal panes running Neovim in `space` (a `spaces()` entry), first tab first. */
 export function editorPanes(space, panes) {
   const tabIndex = new Map(space.tabs.map((tab) => [tab.id, tab.index]));
