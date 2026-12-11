@@ -8,6 +8,7 @@ usage:
   herdr_app_config.py remove-keys <keys.json>   unbind them (only if still ours)
   herdr_app_config.py set-header <layout.json> <mod>   frame panes with <mod> as header
   herdr_app_config.py add-link-handler <layout.json> <mod>   let <mod> take Ctrl/Cmd-clicked links (kept in place if listed)
+  herdr_app_config.py set-file-links-option <layout.json>   declare Settings > Look "Open file links in" (Neovim / System default / Ask)
   herdr_app_config.py status-layout             print "layout" from `herdr-app status` JSON on stdin
   herdr_app_config.py status-errors             print "errors" from that JSON; exit 1 when any
   herdr_app_config.py terminal-addresses        print each "address" from `hc ls --json` on stdin
@@ -43,6 +44,19 @@ KEYS: Dict[str, Dict[str, str]] = {
 }
 # Bindings of the personal tmux-prefix mod that herdr-max-prefix replaces.
 LEGACY_COMMANDS = {"mod.open:tmux-prefix", "tmux-prefix.send-prefix"}
+FILE_LINKS_KEY = "file_links"
+FILE_LINKS_OPTION = {
+    "kind": "choice",
+    "label": "Open file links in",
+    "description": "Where Ctrl/Cmd-clicked file paths in terminals open: the space's Neovim, "
+    "the system's usual opener (Finder or the default app on macOS), or a popup asking each time.",
+    "default": "nvim",
+    "choices": [
+        {"value": "nvim", "label": "Neovim"},
+        {"value": "system", "label": "System default"},
+        {"value": "ask", "label": "Ask each time"},
+    ],
+}
 DEFAULT_HEADER = {"height": 30, "position": "top", "reveal": "always"}
 
 
@@ -106,6 +120,17 @@ def add_link_handler(layout: dict, mod: str) -> bool:
     if mod in handlers:
         return False
     handlers.append(mod)
+    return True
+
+
+def set_option(layout: dict, key: str, option: dict) -> bool:
+    """Declare `option` under the layout's root `options` (last if new). False when already identical."""
+    options = layout.setdefault("options", {})
+    if not isinstance(options, dict):
+        raise ValueError('"options" must be an object')
+    if options.get(key) == option:
+        return False
+    options[key] = option
     return True
 
 
@@ -188,6 +213,13 @@ def _add_link_handler(path: Path, mod: str) -> int:
     return 0
 
 
+def _set_file_links_option(path: Path) -> int:
+    layout = _load(path)
+    if set_option(layout, FILE_LINKS_KEY, FILE_LINKS_OPTION):
+        _save(path, layout)
+    return 0
+
+
 def _status_layout() -> int:
     layout = _stdin_json().get("layout")
     if not isinstance(layout, str) or not layout:
@@ -230,6 +262,8 @@ def main(argv: List[str]) -> int:
             return _set_header(Path(argv[1]), argv[2])
         if len(argv) == 3 and argv[0] == "add-link-handler":
             return _add_link_handler(Path(argv[1]), argv[2])
+        if len(argv) == 2 and argv[0] == "set-file-links-option":
+            return _set_file_links_option(Path(argv[1]))
         if argv == ["status-layout"]:
             return _status_layout()
         if argv == ["status-errors"]:

@@ -1,4 +1,6 @@
 {
   "place": "none",
+  "title": "Open file link",
+  "overlay": { "kind": "popup", "width": 240, "height": 116 },
   "link_handlers": [{ "kind": "file", "pattern": "." }]
 }

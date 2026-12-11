@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FIND_SOCKET, editorPanes, nvimArgv, openKeys } from "../../herdr-app/herdr-max-nvim/open.js";
+import { FIND_SOCKET, editorPanes, nvimArgv, openKeys, fileLinksMode, systemOpenCommand } from "../../herdr-app/herdr-max-nvim/open.js";
 
 const SPACE = {
   id: "sp1",
@@ -32,6 +32,20 @@ test("editorPanes keeps Neovim panes of the space, first tab first", () => {
 
 test("editorPanes finds nothing without Neovim", () => {
   assert.deepEqual(editorPanes(SPACE, [pane("p2", "tb1", "shell")]), []);
+});
+
+test("fileLinksMode reads the file_links option and defaults to nvim", () => {
+  assert.equal(fileLinksMode({ file_links: "nvim" }), "nvim");
+  assert.equal(fileLinksMode({ file_links: "system" }), "system");
+  assert.equal(fileLinksMode({ file_links: "ask" }), "ask");
+  assert.equal(fileLinksMode({}), "nvim");
+  assert.equal(fileLinksMode({ file_links: "bogus" }), "nvim");
+});
+
+test("systemOpenCommand uses each platform's default-app opener", () => {
+  assert.deepEqual(systemOpenCommand("macos", "/a b.ts"), ["open", ["/a b.ts"]]);
+  assert.deepEqual(systemOpenCommand("linux", "/a.ts"), ["xdg-open", ["/a.ts"]]);
+  assert.deepEqual(systemOpenCommand("windows", "C:\\a.ts"), ["cmd", ["/c", "start", "", "C:\\a.ts"]]);
 });
 
 test("openKeys leaves any mode, opens the file and jumps to line and column", () => {
