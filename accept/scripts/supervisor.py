@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Long-running supervisor: answers prompts on every armed pane and terminal.
 
-Runs outside herdr (launchd on macOS, see install-launchd.sh) so it survives
+Runs outside herdr (launchd on macOS, systemd on Linux, see install-supervisor.sh) so it survives
 herdr restarts and reboots. Two sources are polled each cycle: herdr TUI panes
 armed in armed.json, and herdr-core terminals armed with the `accept` label.
 For each, it drops entries that closed or whose TTL expired, skips targets
