@@ -35,6 +35,7 @@ class KeysTest(unittest.TestCase):
     def test_add_keys_merges_into_global(self) -> None:
         keys = {"global": {"ctrl-a t": "tab.new"}, "terminal": {}}
         self.assertEqual(config.add_keys(keys), [])
+        self.assertEqual(keys["global"]["ctrl-a"], "mod.open:herdr-max-prefix")
         self.assertEqual(keys["global"]["ctrl-a y"], "herdr-max-accept.toggle")
         self.assertEqual(keys["global"]["ctrl-a u"], "herdr-max-accept.toggle-permissions")
         self.assertEqual(keys["global"]["ctrl-a shift-y"], "herdr-max-accept.disarm-all")
@@ -42,6 +43,26 @@ class KeysTest(unittest.TestCase):
         self.assertEqual(keys["global"]["ctrl-a c"], "mod.open:herdr-max-claude")
         self.assertEqual(keys["global"]["ctrl-a r"], "mod.open:herdr-max-claude-restore")
         self.assertEqual(keys["global"]["ctrl-a t"], "tab.new")
+
+    def test_add_keys_binds_the_prefix_in_terminals_and_inside_the_popup(self) -> None:
+        keys = {"terminal": {"cmd-c": "terminal.copy"}}
+        self.assertEqual(config.add_keys(keys), [])
+        self.assertEqual(keys["terminal"], {"cmd-c": "terminal.copy", "ctrl-a": "mod.open:herdr-max-prefix"})
+        self.assertEqual(keys["mod:herdr-max-prefix"], {"ctrl-a": "herdr-max-prefix.send-prefix"})
+
+    def test_add_keys_replaces_tmux_prefix_bindings(self) -> None:
+        keys = {
+            "global": {"ctrl-a": "mod.open:tmux-prefix"},
+            "terminal": {"ctrl-a": "mod.open:tmux-prefix"},
+        }
+        self.assertEqual(config.add_keys(keys), [])
+        self.assertEqual(keys["global"]["ctrl-a"], "mod.open:herdr-max-prefix")
+        self.assertEqual(keys["terminal"]["ctrl-a"], "mod.open:herdr-max-prefix")
+
+    def test_add_keys_reports_conflicts_outside_global_with_their_section(self) -> None:
+        keys = {"terminal": {"ctrl-a": "send:\u0001"}}
+        self.assertEqual(config.add_keys(keys), ["terminal: ctrl-a"])
+        self.assertEqual(keys, {"terminal": {"ctrl-a": "send:\u0001"}})
 
     def test_add_keys_refuses_conflicts_and_changes_nothing(self) -> None:
         keys = {"global": {"ctrl-a y": "tab.new"}}
@@ -59,6 +80,8 @@ class KeysTest(unittest.TestCase):
         keys["global"]["ctrl-a u"] = "something.else"
         config.remove_keys(keys)
         self.assertEqual(keys["global"], {"ctrl-a t": "tab.new", "ctrl-a u": "something.else"})
+        self.assertNotIn("terminal", keys)
+        self.assertNotIn("mod:herdr-max-prefix", keys)
 
 
 class HeaderTest(unittest.TestCase):
