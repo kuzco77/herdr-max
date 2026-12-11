@@ -93,7 +93,7 @@ single-pane tabs: `[ui] pane_borders = "always"`.
 |---|---|
 | `ctrl-a c` | claude launcher (`mod.open:herdr-max-claude`) |
 | `ctrl-a r` | restore Claude sessions into their tabs (`mod.open:herdr-max-claude-restore`) |
-| `ctrl-a i` | ids popup (`mod.open:herdr-max-ids`) |
+| `ctrl-a i` | ids popup (`mod.open:herdr-max-ids`); `g` there goes to a typed id |
 | `ctrl-a y` | auto-accept: toggle all dialogs on the focused pane (`⚡`) |
 | `ctrl-a u` | auto-accept: toggle permissions only (`🔐`) |
 | `ctrl-a shift-y` | auto-accept: disarm every herdr-core terminal |
@@ -146,6 +146,10 @@ cancels. Each tab's shell runs `cd <session folder> && <alias> --resume <session
 ## ids
 
 Popup: press `1`-`7` to copy one id, `a` for all on one line, `q` / Esc to close.
+In the Herdr app, `g` opens an input: type a terminal address (`t11s`,
+`machine/t11s`), a pane, tab or space id, or a copied `label=value`, and Enter
+shows its space and tab and focuses its pane. A terminal with no pane opens as a
+peek. Esc goes back to the list.
 In the TUI, startup and pane / tab / workspace events relabel every pane border
 `<name> - <pane id>` (ids compact when panes close). `<name>` is your manual label,
 else the agent, else the foreground process. State lives in the plugin state dir
