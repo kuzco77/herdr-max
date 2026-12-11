@@ -1,16 +1,37 @@
 // Lists the focused pane's ids. Press 1-7 to copy one, a to copy all on one
-// line, q or Esc to close. Opened with mod.open:herdr-max-ids (keys.json: ctrl-a i).
+// line, g to type an id (t11s, a pane, tab or space id) and Enter to go there,
+// q or Esc to close. Opened with mod.open:herdr-max-ids (keys.json: ctrl-a i).
 
 import { View, div } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
-import { focused, spaces, panes, props, closeOverlay, notify, theme } from "herdr";
-import { allLine, idRows } from "./rows.js";
+import { v_flex, h_flex, InputState, Input } from "gpui-base";
+import { focused, spaces, panes, props, closeOverlay, notify, run, theme } from "herdr";
+import { allLine, goCommands, idRows } from "./rows.js";
 
 export default class Ids extends View {
   init(_props, cx) {
     this.rows = idRows(focused(), spaces(), panes());
     this.handle = cx.focus_handle();
     this.handle.focus();
+    this.going = false;
+    this.missing = "";
+    this.input = InputState.new({ placeholder: "t11s, pane, tab or space id" });
+    this.input.on("submit", (_e, cx) => this.go(cx));
+  }
+
+  go(cx) {
+    const id = this.input.value().trim();
+    const commands = goCommands(id, spaces(), panes());
+    if (!commands.length) {
+      this.missing = id ? `No space, tab, pane or terminal "${id}"` : "";
+      cx.notify();
+      return;
+    }
+    closeOverlay(props().overlay);
+    try {
+      for (const [name, args] of commands) run(name, args);
+    } catch (error) {
+      notify({ title: `Could not go to ${id}`, body: String(error?.message ?? error), level: "warning" });
+    }
   }
 
   copy(cx, label, text) {
@@ -21,7 +42,18 @@ export default class Ids extends View {
 
   onKey(e, cx) {
     const k = e.key;
-    if (k === "escape" || k === "q") closeOverlay(props().overlay);
+    if (this.going) {
+      if (k !== "escape") return;
+      this.going = false;
+      this.missing = "";
+      this.handle.focus();
+      cx.notify();
+    } else if (k === "escape" || k === "q") closeOverlay(props().overlay);
+    else if (k === "g") {
+      this.going = true;
+      this.input.focus();
+      cx.notify();
+    }
     else if (k === "a" && this.rows.length) {
       this.copy(cx, "all ids", allLine(this.rows));
     } else if (/^[1-9]$/.test(k) && this.rows[Number(k) - 1]) {
@@ -63,6 +95,15 @@ export default class Ids extends View {
       .child(div().text_size(15).font_semibold().text_color(t.foreground).child("herdr ids"))
       .when(this.rows.length === 0, (el) => el.child(div().text_color(t.muted).child("Nothing focused.")))
       .child(v_flex().gap(2).children(this.rows.map((r, i) => this.row(t, i, r))))
-      .child(h_flex().gap(16).pt(4).text_size(12).child(hint(`1-${this.rows.length}`, "copy one")).child(hint("a", "all, one line")).child(hint("q", "close")));
+      .when(this.going, (el) =>
+        el
+          .child(Input.new(this.input).h(32).px(10).rounded(8).border_1().border_color(t.accent).bg(t.background).text_size(12.8).text_color(t.foreground))
+          .when(Boolean(this.missing), (el) => el.child(div().text_size(12).text_color(t.blocked).child(this.missing))),
+      )
+      .child(
+        this.going
+          ? h_flex().gap(16).pt(4).text_size(12).child(hint("Enter", "go")).child(hint("Esc", "back"))
+          : h_flex().gap(16).pt(4).text_size(12).child(hint(`1-${this.rows.length}`, "copy one")).child(hint("a", "all, one line")).child(hint("g", "go to id")).child(hint("q", "close")),
+      );
   }
 }
