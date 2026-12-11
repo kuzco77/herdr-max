@@ -4,8 +4,10 @@
 usage:
   herdr_app_config.py check-keys <keys.json>    exit 1 when keys.json is unreadable or a key is taken
   herdr_app_config.py add-keys <keys.json>      bind ctrl-a (prefix popup) and ctrl-a y / u / shift-y / i / c / r
-                                                (refuses conflicts; a tmux-prefix binding is not one)
+                                                (refuses conflicts; a legacy binding is not one)
   herdr_app_config.py remove-keys <keys.json>   unbind them (only if still ours)
+  herdr_app_config.py remove-legacy-keys <keys.json>   unbind keys of herdr-accept-tool / herdr-ids /
+                                                claude-launcher / the tmux-prefix mod
   herdr_app_config.py set-header <layout.json> <mod>   frame panes with <mod> as header
   herdr_app_config.py add-link-handler <layout.json> <mod>   let <mod> take Ctrl/Cmd-clicked links (kept in place if listed)
   herdr_app_config.py set-file-links-option <layout.json>   declare Settings > Look "Open file links in" (Neovim / System default / Ask)
@@ -42,8 +44,16 @@ KEYS: Dict[str, Dict[str, str]] = {
     "terminal": {"ctrl-a": OPEN_PREFIX},
     "mod:" + PREFIX_MOD: {"ctrl-a": PREFIX_MOD + ".send-prefix"},
 }
-# Bindings of the personal tmux-prefix mod that herdr-max-prefix replaces.
-LEGACY_COMMANDS = {"mod.open:tmux-prefix", "tmux-prefix.send-prefix"}
+LEGACY_COMMANDS = {
+    "accept-header.toggle",
+    "accept-header.toggle-permissions",
+    "accept-header.disarm-all",
+    "mod.open:ids",
+    "mod.open:claude-launcher",
+    "mod.open:tmux-prefix",
+    "tmux-prefix.send-prefix",
+}
+LEGACY_SECTIONS = {"mod:tmux-prefix"}
 FILE_LINKS_KEY = "file_links"
 FILE_LINKS_OPTION = {
     "kind": "choice",
@@ -93,6 +103,20 @@ def remove_keys(keys: dict) -> None:
             del bound[key]
         if ours and not bound:
             del keys[section]
+
+
+def remove_legacy_keys(keys: dict) -> List[str]:
+    removed = []
+    for section in list(keys):
+        bound = keys[section]
+        if not isinstance(bound, dict):
+            continue
+        for key in [key for key, command in bound.items() if command in LEGACY_COMMANDS]:
+            del bound[key]
+            removed.append(_label(section, key))
+        if section in LEGACY_SECTIONS and not bound:
+            del keys[section]
+    return removed
 
 
 def set_header(node, mod: str) -> bool:
@@ -197,6 +221,15 @@ def _edit_keys(command: str, path: Path) -> int:
     return 0
 
 
+def _remove_legacy_keys(path: Path) -> int:
+    before = _load(path)
+    keys = json.loads(json.dumps(before))
+    for key in remove_legacy_keys(keys):
+        print("unbound legacy %s" % key)
+    _save_keys(path, before, keys)
+    return 0
+
+
 def _set_header(path: Path, mod: str) -> int:
     layout = _load(path)
     if not set_header(layout, mod):
@@ -258,6 +291,8 @@ def main(argv: List[str]) -> int:
             return _check_keys(Path(argv[1]))
         if len(argv) == 2 and argv[0] in ("add-keys", "remove-keys"):
             return _edit_keys(argv[0], Path(argv[1]))
+        if len(argv) == 2 and argv[0] == "remove-legacy-keys":
+            return _remove_legacy_keys(Path(argv[1]))
         if len(argv) == 3 and argv[0] == "set-header":
             return _set_header(Path(argv[1]), argv[2])
         if len(argv) == 3 and argv[0] == "add-link-handler":

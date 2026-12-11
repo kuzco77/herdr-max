@@ -1,0 +1,312 @@
+#!/usr/bin/env bash
+# herdr-max setup. Safe to re-run: every step checks first and only changes what is missing.
+#
+#   ./setup                        this machine: everything that applies here
+#   ./setup node                   this machine: supervisor + CLI only (what a remote needs)
+#   ./setup remote <machine>...    copy this checkout to each hc machine and run `setup node` there
+#   ./setup remote --all           every machine in `hc machine ls`
+#   ./setup status [<machine>...]  what is installed here, or on those machines
+#   ./setup uninstall              remove herdr-max from this machine (keeps config backups)
+#
+# "Everything that applies" means: the auto-accept supervisor (launchd / systemd), the
+# herdr-max-accept CLI, the herdr TUI plugin and keys (when the herdr server is running),
+# and the Herdr app mods, keys and layout (when the Herdr window is open). Installs of
+# herdr-accept-tool, herdr-ids and herdr-claude-launcher are migrated and removed.
+set -euo pipefail
+
+repo="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export PATH="$HOME/.local/bin:$PATH"
+
+state_dir="$HOME/.local/state/herdr-max/accept"
+legacy_state_dir="$HOME/.local/state/herdr-accept-tool"
+legacy_label="dev.kuzco77.herdr-accept-supervisor"
+label="dev.kuzco77.herdr-max-supervisor"
+unit="herdr-max-supervisor.service"
+cli_link="$HOME/.local/bin/herdr-max-accept"
+legacy_cli_link="$HOME/.local/bin/herdr-accept-tool"
+tui_config="$HOME/.config/herdr/config.toml"
+tui_plugin_state="$HOME/.local/state/herdr/plugins"
+app_home="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
+remote_dir='$HOME/.local/share/herdr-max'
+legacy_plugins=(herdr-ids herdr-accept-tool herdr-claude-launcher)
+legacy_mods=(accept-header ids claude-launcher)
+
+ok() { printf '  ✓ %s\n' "$*"; }
+skip() { printf '  - %s\n' "$*"; }
+warn() { printf '  ! %s\n' "$*" >&2; }
+step() { printf '%s\n' "$*"; }
+die() {
+  printf 'error: %s\n' "$*" >&2
+  exit 1
+}
+
+# --- legacy herdr-accept-tool ---------------------------------------------------
+
+migrate_legacy_supervisor() {
+  local plist="$HOME/Library/LaunchAgents/$legacy_label.plist"
+  if [ -f "$plist" ]; then
+    launchctl bootout "gui/$(id -u)/$legacy_label" 2>/dev/null || true
+    rm -f "$plist"
+    ok "stopped and removed legacy supervisor $legacy_label"
+  fi
+  if [ -d "$legacy_state_dir" ] && [ ! -e "$state_dir/armed.json" ]; then
+    mkdir -p "$state_dir"
+    cp -p "$legacy_state_dir"/* "$state_dir"/ 2>/dev/null || true
+    ok "copied armed panes and state from $legacy_state_dir"
+  fi
+  if [ -L "$legacy_cli_link" ] && [ "$(basename "$(readlink "$legacy_cli_link")")" = "herdr_accept_tool.py" ]; then
+    rm "$legacy_cli_link"
+    ok "removed legacy CLI herdr-accept-tool"
+  fi
+}
+
+# --- supervisor + CLI -----------------------------------------------------------
+
+install_supervisor() {
+  local output
+  if output="$(bash "$repo/accept/scripts/install-supervisor.sh" 2>&1)"; then
+    ok "supervisor running ($(uname))"
+    printf '%s\n' "$output" | grep -E '^(note|warning)' | sed 's/^/    /' || true
+  else
+    warn "supervisor install failed:"
+    printf '%s\n' "$output" | sed 's/^/    /' >&2
+    return 1
+  fi
+}
+
+install_cli() {
+  mkdir -p "$(dirname "$cli_link")"
+  ln -sfn "$repo/accept/herdr_accept_tool.py" "$cli_link"
+  ok "CLI herdr-max-accept -> $repo/accept/herdr_accept_tool.py"
+}
+
+# --- herdr TUI ------------------------------------------------------------------
+
+plugin_root() {
+  herdr plugin list --json 2>/dev/null | python3 -c '
+import sys, json
+for p in json.load(sys.stdin)["result"]["plugins"]:
+    if p["plugin_id"] == sys.argv[1]:
+        print(p.get("plugin_root", ""))
+' "$1"
+}
+
+install_tui() {
+  if ! command -v herdr >/dev/null || ! herdr plugin list --json >/dev/null 2>&1; then
+    skip "herdr TUI not running here; skipped the plugin (re-run ./setup once herdr is up)"
+    return 0
+  fi
+  local old root
+  for old in "${legacy_plugins[@]}"; do
+    if [ -n "$(plugin_root "$old")" ]; then
+      herdr plugin unlink "$old" >/dev/null
+      ok "removed legacy plugin $old"
+    fi
+  done
+  if [ -d "$tui_plugin_state/herdr-ids" ] && [ ! -e "$tui_plugin_state/herdr-max/labels.json" ]; then
+    mkdir -p "$tui_plugin_state/herdr-max"
+    cp -p "$tui_plugin_state/herdr-ids/labels.json" "$tui_plugin_state/herdr-max/" 2>/dev/null || true
+  fi
+  root="$(plugin_root herdr-max)"
+  if [ -n "$root" ] && [ "$root" != "$repo" ]; then
+    herdr plugin unlink herdr-max >/dev/null
+    root=""
+  fi
+  if [ -z "$root" ]; then
+    herdr plugin link "$repo" >/dev/null
+    ok "linked TUI plugin herdr-max"
+  else
+    skip "TUI plugin herdr-max already linked"
+  fi
+  if [ -f "$tui_config" ]; then
+    python3 "$repo/scripts/herdr_tui_config.py" bind "$tui_config" | sed 's/^/    /'
+    herdr server reload-config >/dev/null 2>&1 || true
+    ok "TUI keys bound in $tui_config"
+  else
+    skip "no $tui_config; bind keys yourself (see README)"
+  fi
+}
+
+# --- Herdr app ------------------------------------------------------------------
+
+app_layout() {
+  herdr-app status 2>/dev/null | python3 -c 'import sys,json;print(json.load(sys.stdin).get("layout") or "")' 2>/dev/null || true
+}
+
+install_app() {
+  if ! command -v herdr-app >/dev/null || ! herdr-app status >/dev/null 2>&1; then
+    skip "Herdr app window not open here; skipped the app mods (open it and re-run ./setup)"
+    return 0
+  fi
+  local keys="$app_home/keys.json" layouts="$app_home/layouts" prev_file="$state_dir/herdr-app-prev-layout"
+  local prev="" mod output
+  python3 "$repo/scripts/herdr_app_config.py" remove-legacy-keys "$keys" | sed 's/^/    /'
+  if [ -f "$layouts/main-accept.json" ] && [ ! -f "$layouts/main-herdr-max.json" ]; then
+    cp -p "$layouts/main-accept.json" "$layouts/main-herdr-max.json"
+    ok "layout main-herdr-max copied from main-accept"
+  fi
+  [ -s "$prev_file" ] && prev="$(<"$prev_file")"
+  if ! output="$(bash "$repo/scripts/install-herdr-app.sh" 2>&1)"; then
+    warn "Herdr app install failed:"
+    printf '%s\n' "$output" | sed 's/^/    /' >&2
+    return 1
+  fi
+  if [ -n "$prev" ] && [ "$(<"$prev_file")" = "main-accept" ]; then
+    printf '%s\n' "$prev" >"$prev_file"
+  fi
+  ok "app mods, keys and layout main-herdr-max installed"
+  for mod in "${legacy_mods[@]}"; do
+    if [ -L "$app_home/mods/$mod" ]; then
+      rm "$app_home/mods/$mod"
+      ok "removed legacy app mod $mod"
+    fi
+  done
+  if [ -f "$layouts/main-accept.json" ] && [ "$(app_layout)" != "main-accept" ]; then
+    rm "$layouts/main-accept.json"
+    ok "removed legacy layout main-accept"
+  fi
+  if [ -d "$app_home/mods/tmux-prefix" ] && [ ! -L "$app_home/mods/tmux-prefix" ]; then
+    skip "ctrl-a now opens herdr-max-prefix; $app_home/mods/tmux-prefix is unused (delete it when ready)"
+  fi
+}
+
+# --- remote ---------------------------------------------------------------------
+
+# Extracts a base64 tar.gz from stdin into $HOME/.local/share/herdr-max, replacing it.
+read -r -d '' REMOTE_UNPACK <<'PY' || true
+import base64, io, os, shutil, sys, tarfile
+dest = os.path.expanduser("~/.local/share/herdr-max")
+tmp = dest + ".new"
+shutil.rmtree(tmp, ignore_errors=True)
+os.makedirs(tmp)
+with tarfile.open(fileobj=io.BytesIO(base64.b64decode(sys.stdin.read())), mode="r:gz") as tar:
+    for member in tar.getmembers():
+        if member.name.startswith("/") or ".." in member.name.split("/"):
+            sys.exit("refusing unsafe path in archive: " + member.name)
+    tar.extractall(tmp, **({"filter": "data"} if hasattr(tarfile, "data_filter") else {}))
+shutil.rmtree(dest, ignore_errors=True)
+os.rename(tmp, dest)
+print("unpacked to " + dest)
+PY
+
+all_machines() {
+  hc machine ls --json | python3 -c 'import sys,json;[print(m["name"]) for m in json.load(sys.stdin)["machines"]]'
+}
+
+ship() {
+  local machine="$1"
+  (cd "$repo" && git ls-files -co --exclude-standard | tar -czf - -T -) | base64 \
+    | hc exec -i --on "$machine" --timeout 120 python3 -c "$REMOTE_UNPACK"
+}
+
+remote() {
+  local machine failed=0
+  command -v hc >/dev/null || die "hc not on PATH"
+  [ "$#" -gt 0 ] || die "usage: ./setup remote <machine>... | --all   (machines: $(all_machines | tr '\n' ' '))"
+  if [ "$1" = "--all" ]; then
+    set -- $(all_machines)
+  fi
+  for machine in "$@"; do
+    step "== $machine"
+    if ! ship "$machine" | sed 's/^/  ✓ /'; then
+      warn "could not copy herdr-max to $machine"
+      failed=$((failed + 1))
+      continue
+    fi
+    if ! hc exec --on "$machine" --timeout 300 sh -c "PATH=\"\$HOME/.local/bin:\$PATH\" exec bash \"$remote_dir/setup\" node"; then
+      warn "setup failed on $machine"
+      failed=$((failed + 1))
+    fi
+  done
+  [ "$failed" -eq 0 ] || die "$failed machine(s) failed"
+}
+
+# --- status ---------------------------------------------------------------------
+
+supervisor_state() {
+  case "$(uname)" in
+    Darwin) launchctl print "gui/$(id -u)/$label" 2>/dev/null | awk '/^\tstate =/ {print $3; exit}' ;;
+    Linux) systemctl --user is-active "$unit" 2>/dev/null || true ;;
+  esac
+}
+
+status_local() {
+  local heartbeat="$state_dir/supervisor.heartbeat" age root
+  step "== $(hostname -s) ($(uname)) checkout $repo"
+  printf '  supervisor   %s\n' "$(supervisor_state | grep . || echo "not installed")"
+  if [ -f "$heartbeat" ]; then
+    age=$(( $(date +%s) - $(python3 -c 'import os,sys;print(int(os.path.getmtime(sys.argv[1])))' "$heartbeat") ))
+    printf '  heartbeat    %ss ago\n' "$age"
+  fi
+  printf '  cli          %s\n' "$( [ -L "$cli_link" ] && readlink "$cli_link" || echo "not installed")"
+  if command -v herdr >/dev/null && herdr plugin list --json >/dev/null 2>&1; then
+    root="$(plugin_root herdr-max)"
+    printf '  tui plugin   %s\n' "${root:-not linked}"
+  else
+    printf '  tui plugin   herdr not running\n'
+  fi
+  if [ -d "$app_home/mods" ]; then
+    printf '  app mods     %s\n' "$(cd "$app_home/mods" && ls -d herdr-max-* 2>/dev/null | tr '\n' ' ' | grep . || echo "none")"
+  fi
+  [ ! -f "$HOME/Library/LaunchAgents/$legacy_label.plist" ] || printf '  legacy       %s still installed (run ./setup)\n' "$legacy_label"
+}
+
+status() {
+  local machine
+  if [ "$#" -eq 0 ]; then
+    status_local
+    return
+  fi
+  [ "$1" != "--all" ] || set -- $(all_machines)
+  for machine in "$@"; do
+    hc exec --on "$machine" --timeout 60 sh -c "PATH=\"\$HOME/.local/bin:\$PATH\"; f=\"$remote_dir/setup\"; if [ -f \"\$f\" ]; then exec bash \"\$f\" status; else echo \"== $machine: herdr-max not installed (./setup remote $machine)\"; fi" || warn "$machine unreachable"
+  done
+}
+
+# --- uninstall ------------------------------------------------------------------
+
+uninstall() {
+  step "uninstall herdr-max"
+  if command -v herdr-app >/dev/null && herdr-app status >/dev/null 2>&1; then
+    bash "$repo/scripts/install-herdr-app.sh" --uninstall | sed 's/^/  ✓ /'
+  else
+    skip "Herdr app window not open; app mods left in place (open it and re-run)"
+  fi
+  if command -v herdr >/dev/null && [ -n "$(plugin_root herdr-max)" ]; then
+    herdr plugin unlink herdr-max >/dev/null
+    ok "unlinked TUI plugin (key bindings in $tui_config left as they are)"
+  fi
+  bash "$repo/accept/scripts/install-supervisor.sh" --uninstall >/dev/null
+  ok "removed supervisor"
+  if [ -L "$cli_link" ]; then
+    rm "$cli_link"
+    ok "removed CLI"
+  fi
+  skip "state in $state_dir kept"
+}
+
+# --- main -----------------------------------------------------------------------
+
+setup_node() {
+  step "herdr-max node setup on $(hostname -s)"
+  migrate_legacy_supervisor
+  install_supervisor
+  install_cli
+}
+
+setup_all() {
+  setup_node
+  install_tui
+  install_app
+  step "done. ./setup status shows what is installed; ./setup remote --all sets up your hc machines"
+}
+
+case "${1:-}" in
+  "") setup_all ;;
+  node) setup_node ;;
+  remote) shift; remote "$@" ;;
+  status) shift; status "$@" ;;
+  uninstall) uninstall ;;
+  -h|--help|help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *) die "unknown command '$1' (see ./setup --help)" ;;
+esac
