@@ -3,7 +3,7 @@
 # One plugin, three tools. Actions are prefixed by tool.
 #
 # claude-*  Popup: type a tab + Claude session name, pick an account
-#           (clj / cls / cld), Enter opens a new tab running `<alias> -n <name>`.
+#           (claude / clj / cls / cld), Enter opens a new tab running `<alias> -n <name>`.
 #
 # ids-*     Popup listing the focused pane's workspace / tab / pane / agent ids;
 #           press a number to copy one. Startup and event hooks label every pane
@@ -37,7 +37,7 @@ command = ["bash", "claude/scripts/picker.sh"]
 [[actions]]
 id = "claude"
 title = "New Claude tab (account + name)"
-description = "Type a tab + session name, pick clj / cls / cld, Enter opens Claude in a new tab."
+description = "Type a tab + session name, pick claude / clj / cls / cld, Enter opens Claude in a new tab."
 contexts = ["global", "workspace", "pane"]
 command = ["bash", "claude/scripts/open.sh"]
 

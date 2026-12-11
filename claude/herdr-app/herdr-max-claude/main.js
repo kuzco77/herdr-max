@@ -1,4 +1,4 @@
-// One popup: type the tab + Claude session name, pick an account (clj / cls / cld),
+// One popup: type the tab + Claude session name, pick plain claude or an account (clj / cls / cld),
 // press Enter. Opens a new tab with that name running `<alias> -n <name>`, so the
 // Claude session name matches the tab. Opened from tmux-prefix (ctrl-a c).
 // Claude opens with the name typed in its prompt, not sent, ready for more detail.
@@ -12,6 +12,7 @@ import { closeOverlay, props, run, theme } from "herdr";
 import { launchArgv } from "./command.js";
 
 const ACCOUNTS = [
+  { alias: "claude", owner: "default" },
   { alias: "clj", owner: "jake" },
   { alias: "cls", owner: "james" },
   { alias: "cld", owner: "daniel" },
@@ -67,7 +68,7 @@ export default class ClaudeLauncher extends View {
       .hover((s) => s.bg(t.hover))
       .on_click((_e, cx) => this.select(index, cx))
       .child(div().w(14).flex_none().text_color(t.accent).font_semibold().child(active ? "›" : ""))
-      .child(div().w(40).flex_none().text_color(active ? t.foreground : t.muted).font_semibold().child(account.alias))
+      .child(div().w(52).flex_none().text_color(active ? t.foreground : t.muted).font_semibold().child(account.alias))
       .child(div().flex_1().text_color(t.dim).child(account.owner));
   }
 
