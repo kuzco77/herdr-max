@@ -5,7 +5,7 @@ Three herdr tools in one plugin, for both the herdr TUI and the Herdr desktop ap
 
 | tool | folder | what it does |
 |---|---|---|
-| claude | `claude/` | popup: type a tab + Claude session name, pick an account (`clj` / `cls` / `cld`), Enter opens a new tab running `<alias> -n <name>` |
+| claude | `claude/` | popup: type a tab + Claude session name, pick plain `claude` or an account (`clj` / `cls` / `cld`), Enter opens a new tab running `<alias> -n <name>` |
 | ids | `ids/` | popup listing the focused pane's workspace / tab / pane / agent ids, press a number to copy one; labels every TUI pane border `<name> - <pane id>` |
 | accept | `accept/` | auto-answer Claude Code and Antigravity CLI prompts on armed panes (all dialogs `⚡` or permissions only `🔐`), driven by a launchd supervisor |
 | nvim | `nvim/` | Herdr app only: Ctrl/Cmd-clicking a file link in a terminal opens it at its `:line:column` in the space's Neovim, or in a new `editor` tab when the space has none |

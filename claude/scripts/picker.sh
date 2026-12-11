@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
 # Popup body. One screen: type the tab + Claude session name, pick an account
-# (clj / cls / cld), press Enter. Creates the tab and runs `<alias> -n <name>` in it.
+# (claude / clj / cls / cld), press Enter. Creates the tab and runs `<alias> -n <name>` in it.
 # Matches the herdr-app mod (claude/herdr-app/herdr-max-claude/main.js).
 #
 # Keys: type = name, backspace / ctrl-u / ctrl-w = edit, up/down or tab/shift-tab
 # = account, Enter = open, Esc = cancel.
 #
-# The aliases (clj / cls / cld) are zsh functions from ~/.zshrc.local, so the
+# claude is the plain CLI; clj / cls / cld are zsh functions from ~/.zshrc.local, so the
 # command is typed into the new tab's interactive shell via `herdr pane run`.
 set -euo pipefail
 
 herdr_bin="${HERDR_BIN_PATH:-herdr}"
 workspace="${HERDR_CLAUDE_WORKSPACE:?HERDR_CLAUDE_WORKSPACE not set; open via the plugin action}"
 
-aliases=(clj cls cld)
-owners=(jake james daniel)
+aliases=(claude clj cls cld)
+owners=(default jake james daniel)
 default_name="claude"
 
 bold=$'\e[1m'; dim=$'\e[2m'; cyan=$'\e[36m'; reset=$'\e[0m'; reverse=$'\e[7m'
@@ -32,9 +32,9 @@ draw() {
   local i
   for i in "${!aliases[@]}"; do
     if [ "$i" -eq "$selected" ]; then
-      printf '  %s›%s %s %-4s %s %s%s%s\n' "$cyan" "$reset" "$reverse" "${aliases[$i]}" "$reset" "$dim" "${owners[$i]}" "$reset"
+      printf '  %s›%s %s %-6s %s %s%s%s\n' "$cyan" "$reset" "$reverse" "${aliases[$i]}" "$reset" "$dim" "${owners[$i]}" "$reset"
     else
-      printf '     %-4s  %s%s%s\n' "${aliases[$i]}" "$dim" "${owners[$i]}" "$reset"
+      printf '     %-6s  %s%s%s\n' "${aliases[$i]}" "$dim" "${owners[$i]}" "$reset"
     fi
   done
   printf '\n  %s↑↓ / tab%s account   %senter%s open   %sesc%s cancel' \
