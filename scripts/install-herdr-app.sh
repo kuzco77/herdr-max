@@ -13,7 +13,7 @@
 # ctrl-a i (ids), ctrl-a c (claude), ctrl-a r (restore Claude sessions).
 # Bindings of the old tmux-prefix mod are replaced, not reported as conflicts.
 # The Herdr window must be open (layout commands go through it). Answering is
-# done by the launchd supervisor: accept/scripts/install-launchd.sh.
+# done by the supervisor: accept/scripts/install-supervisor.sh.
 #
 # Install records the layout shown before switching in
 # $state_dir/herdr-app-prev-layout; uninstall switches back to it (else main).

@@ -16,8 +16,8 @@ Three herdr tools in one plugin, for both the herdr TUI and the Herdr desktop ap
 # herdr TUI plugin (all three tools)
 herdr plugin link ~/Developer/Personal/herdr-max
 
-# auto-accept supervisor (macOS launchd; serves the TUI and herdr-core)
-bash ~/Developer/Personal/herdr-max/accept/scripts/install-launchd.sh
+# auto-accept supervisor (launchd on macOS, systemd user unit on Linux; serves the TUI and herdr-core)
+bash ~/Developer/Personal/herdr-max/accept/scripts/install-supervisor.sh
 
 # Herdr app mods + keys + layout (with the Herdr window open)
 bash ~/Developer/Personal/herdr-max/scripts/install-herdr-app.sh
@@ -250,11 +250,11 @@ Exit code 2 means the target could not be resolved.
 
 ### Supervisor
 
-`accept/scripts/install-launchd.sh` writes
-`~/Library/LaunchAgents/dev.kuzco77.herdr-max-supervisor.plist` and starts it;
-`--uninstall` removes it. Linux: run `accept/scripts/supervisor.py` under a
-`systemd --user` unit with `Restart=always`. Re-run the installer after updating
-this repo: launchd runs the supervisor from this checkout.
+`accept/scripts/install-supervisor.sh` installs and starts it: on macOS
+`~/Library/LaunchAgents/dev.kuzco77.herdr-max-supervisor.plist`, on Linux
+`~/.config/systemd/user/herdr-max-supervisor.service` (needs user lingering to
+survive logout; the installer warns when it is off). `--uninstall` removes it.
+It runs from this checkout, so re-run the installer after moving it.
 
 TUI panes are armed in `~/.local/state/herdr-max/accept/armed.json`. herdr-core
 terminals are armed by labels on the terminal itself (`accept=all|permissions`,
