@@ -1,1 +1,8 @@
-{ "place": "none", "title": "IDs", "overlay": { "kind": "dialog", "width": 560 } }
+{
+  "place": "none",
+  "title": "IDs",
+  "overlay": { "kind": "dialog", "width": 560 },
+  "palette": [
+    { "title": "Show pane / tab / agent ids", "group": "Herdr Max", "command": "mod.open", "args": { "name": "herdr-max-ids" }, "words": "ids copy terminal address go to" }
+  ]
+}

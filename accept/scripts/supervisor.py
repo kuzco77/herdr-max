@@ -11,7 +11,14 @@ shell gets no key presses), and answers whatever dialog the rest show.
 When a source is unreachable it backs off on its own and retries; the other
 source keeps running, and state is never touched for the unreachable one.
 
-usage: supervisor.py [--interval S] [--idle-interval S] [--dry-run] [--once]
+herdr-core terminals are also followed through `hc events` (core_events.py).
+While that stream is live, an agent that reports its status has its screen read
+only when it is blocked, its status changed, or --safety-read seconds passed,
+and the loop wakes on each change instead of polling every --interval. Agents
+that report no status, TUI panes, and everything while the stream is down are
+polled every --interval as before.
+
+usage: supervisor.py [--interval S] [--idle-interval S] [--safety-read S] [--no-events] [--dry-run] [--once]
 """
 
 from __future__ import annotations
@@ -29,6 +36,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import accept_state as state  # noqa: E402
 import core_api  # noqa: E402
+from core_events import CoreEvents  # noqa: E402
 import herdr_api as herdr  # noqa: E402
 from herdr_accept_tool import (  # noqa: E402
     DEFAULT_PREFER,
@@ -80,6 +88,28 @@ def plan_cycle(
     return plan
 
 
+def should_read(
+    agent_state: Optional[str],
+    previous_state: Optional[str],
+    last_read: float,
+    now: float,
+    events_live: bool,
+    safety: float,
+) -> bool:
+    """Whether to read an active target's screen this cycle. Pure, for tests.
+
+    An agent reports `blocked` while it waits on the person, and each change
+    arrives as an event, so with a live stream a target whose reported status
+    is steady is read only every `safety` seconds, in case a dialog came
+    without a status change.
+    """
+    if not events_live or agent_state is None:
+        return True
+    if agent_state == "blocked" or agent_state != previous_state:
+        return True
+    return now - last_read >= safety
+
+
 Snapshot = Tuple[Dict[str, state.Armed], Dict[str, dict], Callable[[str], Optional[str]]]
 
 
@@ -87,9 +117,13 @@ class TuiSource:
     """herdr TUI panes armed through the plugin actions (armed.json)."""
 
     name = "tui"
+    evented = False
 
     def __init__(self) -> None:
         self.backend: Backend = TuiBackend()
+
+    def agent_state(self, _record: Optional[dict]) -> Optional[str]:
+        return None
 
     def snapshot(self) -> Snapshot:
         armed = state.load_state()
@@ -111,9 +145,13 @@ class CoreSource:
     """herdr-core terminals armed with the `accept` label (herdr-app header mod)."""
 
     name = "core"
+    evented = True
 
     def __init__(self) -> None:
         self.backend: Backend = CoreBackend()
+
+    def agent_state(self, record: Optional[dict]) -> Optional[str]:
+        return core_api.agent_state(record)
 
     def snapshot(self) -> Snapshot:
         records = core_api.armed_terminals()
@@ -131,13 +169,18 @@ class CoreSource:
 
 
 class Supervisor:
-    def __init__(self, args: argparse.Namespace, sources: Optional[list] = None) -> None:
+    def __init__(
+        self, args: argparse.Namespace, sources: Optional[list] = None, events: Optional[CoreEvents] = None
+    ) -> None:
         self.args = args
         self.prefer = re.compile(args.prefer)
         self.answerers: Dict[str, Answerer] = {}
         self.idle_reported: Dict[str, str] = {}
         self.sources = sources if sources is not None else [TuiSource(), CoreSource()]
         self.retry: Dict[str, Tuple[float, float]] = {}
+        self.events = events
+        self.last_read: Dict[str, float] = {}
+        self.last_state: Dict[str, Optional[str]] = {}
 
     def answerer_for(self, pane_id: str, mode: str, backend: Optional[Backend] = None) -> Answerer:
         """One Answerer per target; replaced when it is re-armed in another mode."""
@@ -161,6 +204,8 @@ class Supervisor:
         source.disarm(pane_id, reason, live)
         self.answerers.pop(pane_id, None)
         self.idle_reported.pop(pane_id, None)
+        self.last_read.pop(pane_id, None)
+        self.last_state.pop(pane_id, None)
         log("%s disarmed: %s" % (pane_id, reason))
 
     def back_off(self, source, now: float, problem: str) -> None:
@@ -169,8 +214,11 @@ class Supervisor:
         self.retry[source.name] = (now + backoff, min(backoff * 2, BACKOFF_MAX))
 
     def run_source(self, source, now: float) -> bool:
-        """One pass over one source. Returns True when any of its targets is active."""
+        """One pass over one source. Returns True when any active target needs polling every --interval."""
         armed, live, process_of = source.snapshot()
+        events_live = source.evented and self.events is not None and self.events.live()
+        if source.evented and self.events is not None:
+            self.events.watch(armed)
         if not armed:
             return False
         plan = plan_cycle(armed, live, now, process_of)
@@ -180,8 +228,18 @@ class Supervisor:
             if self.idle_reported.get(pane_id) != process:
                 log("%s idle: foreground is %s, waiting for an agent" % (pane_id, process))
                 self.idle_reported[pane_id] = process
+        polled = False
         for pane_id in plan.active:
             self.idle_reported.pop(pane_id, None)
+            agent_state = source.agent_state(live.get(pane_id))
+            polled = polled or not events_live or agent_state is None
+            previous = self.last_state.get(pane_id)
+            self.last_state[pane_id] = agent_state
+            if not should_read(
+                agent_state, previous, self.last_read.get(pane_id, 0.0), now, events_live, self.args.safety_read
+            ):
+                continue
+            self.last_read[pane_id] = now
             try:
                 screen = source.backend.read_screen(pane_id, SCREEN_LINES)
                 answerer = self.answerer_for(pane_id, armed[pane_id].mode, source.backend)
@@ -191,10 +249,10 @@ class Supervisor:
                 log("%s read or answer failed: %s" % (pane_id, error))
             except Exception as error:
                 log("%s read or answer failed (%s): %s" % (pane_id, type(error).__name__, error))
-        return bool(plan.active)
+        return polled
 
     def cycle(self) -> bool:
-        """One pass over every source. Returns True when any target is active.
+        """One pass over every source. Returns True when any active target needs polling every --interval.
 
         A source that raises is put into backoff; the others still run.
         """
@@ -216,13 +274,24 @@ class Supervisor:
         return any_active
 
     def run(self) -> int:
-        log("supervisor started, sources %s, state %s" % (
-            ", ".join(source.name for source in self.sources), state.STATE_FILE))
+        if self.events is None and not self.args.no_events and not self.args.once:
+            self.events = CoreEvents()
+            self.events.start()
+        log("supervisor started, sources %s, state %s, core events %s" % (
+            ", ".join(source.name for source in self.sources), state.STATE_FILE,
+            "on" if self.events is not None else "off"))
         while True:
-            active = self.cycle()
+            if self.events is not None:
+                self.events.wake.clear()
+                self.events.end_if_stalled()
+            polled = self.cycle()
             if self.args.once:
                 return 0
-            time.sleep(self.args.interval if active else self.args.idle_interval)
+            delay = self.args.interval if polled else self.args.idle_interval
+            if self.events is not None:
+                self.events.wake.wait(delay)
+            else:
+                time.sleep(delay)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -232,6 +301,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--settle", type=float, default=1.5, help="pause after answering (1.5)")
     parser.add_argument("--cooldown", type=float, default=10.0, help="seconds before re-answering an identical prompt (10)")
     parser.add_argument("--prefer", default=DEFAULT_PREFER, help="regex for preferred option label")
+    parser.add_argument(
+        "--safety-read", type=float, default=10.0,
+        help="with core events live, seconds between reads of an agent whose reported status is steady (10)")
+    parser.add_argument("--no-events", action="store_true", help="poll every --interval; do not follow hc events")
     parser.add_argument("--once", action="store_true", help="run one cycle and exit")
     parser.add_argument("--dry-run", action="store_true", help="detect and log, send nothing")
     return parser

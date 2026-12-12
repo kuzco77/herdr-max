@@ -99,6 +99,18 @@ single-pane tabs: `[ui] pane_borders = "always"`.
 | `ctrl-a u` | auto-accept: toggle permissions only (`🔐`) |
 | `ctrl-a shift-y` | auto-accept: disarm every herdr-core terminal |
 
+The same actions are in the command palette under "Herdr Max" (New Claude tab,
+Restore Claude sessions, Show pane / tab / agent ids, and the three auto-accept
+toggles), declared by `"palette"` in each mod's `mod.json`.
+
+Herdr never updates a cloned layout. When `main-herdr-max` was cloned from an
+older Herdr (`cloned_from.version` below `herdr-app --version`), the installer
+rebuilds it from the shipped `main` and re-applies the header, link handler and
+option. Your sizes and Settings > Look choices are kept, because Herdr stores them
+by layout name. The old file is kept in `~/.local/state/herdr-max/layouts/`.
+The `herdr-max-accept` header draws like the shipped one (program color, `folder ·
+branch`, zoom pill) and adds the terminal address and the auto-accept marker.
+
 `ctrl-a` is bound in the `global` and `terminal` sections. Inside the popup,
 `ctrl-a` again sends a literal `ctrl-a` to the focused terminal
 (`mod:herdr-max-prefix` section). The popup waits for one key:
@@ -266,6 +278,13 @@ terminals are armed by labels on the terminal itself (`accept=all|permissions`,
 supervisor on their own machine, so install herdr-max there too; the local
 supervisor skips them unless `HERDR_ACCEPT_REMOTE=1`.
 
+The supervisor also follows `hc events`. While that stream is live, an armed
+agent that reports its status has its screen read when it is `blocked`, when its
+status changes, and otherwise every 10 s (`--safety-read`). The loop wakes on each
+change instead of every second. TUI panes, agents that report no status, and
+everything while the stream is down are read every second as before.
+`--no-events` turns the stream off.
+
 Safety rules:
 
 - A pane only gets keys while its foreground process is a known agent
@@ -286,7 +305,7 @@ changes in Claude Code or Antigravity may need the regexes in
 ```bash
 (cd accept && python3 -m unittest discover -s tests -v)
 python3 -m unittest discover -s tests -v
-node --test accept/tests/js/ claude/tests/js/ ids/tests/js/ nvim/tests/js/
+node --test accept/tests/js/*.mjs claude/tests/js/*.mjs ids/tests/js/*.mjs nvim/tests/js/*.mjs
 ```
 
 ## License

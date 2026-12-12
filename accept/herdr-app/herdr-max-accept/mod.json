@@ -1,1 +1,9 @@
-{ "place": "none", "title": "Pane header (auto-accept)" }
+{
+  "place": "none",
+  "title": "Pane header (auto-accept)",
+  "palette": [
+    { "title": "Auto-accept: toggle this pane (all dialogs)", "group": "Herdr Max", "command": "herdr-max-accept.toggle", "words": "accept arm disarm yolo" },
+    { "title": "Auto-accept: toggle this pane (permissions only)", "group": "Herdr Max", "command": "herdr-max-accept.toggle-permissions", "words": "accept arm disarm permissions" },
+    { "title": "Auto-accept: off everywhere", "group": "Herdr Max", "command": "herdr-max-accept.disarm-all", "words": "accept disarm all off" }
+  ]
+}
