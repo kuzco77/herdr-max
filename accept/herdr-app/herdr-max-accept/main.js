@@ -1,4 +1,5 @@
-// The shipped pane header plus herdr-max auto-accept: after the name it shows the
+// Herdr's shipped pane header (sheet-pane: program background, folder · branch,
+// zoom pill) plus herdr-max auto-accept: after the name it shows the
 // herdr-core terminal address and ⚡ (answer every dialog) or 🔐 (permissions
 // only). Clicking the marker cycles off → ⚡ → 🔐 → off. Key commands from
 // keys.json (herdr-max-accept.toggle, .toggle-permissions, .disarm-all) reach every
@@ -22,6 +23,7 @@ import {
   remoteStateReadArgs,
   supervisorWarning,
 } from "./state.js";
+import { folderLabel, paneName, programInk } from "./look.js";
 
 const STATE = "/.local/state/herdr-max/accept/";
 const STATE_FILES = ["supervisor.heartbeat", "core.ok"];
@@ -29,12 +31,6 @@ const STATE_FILES = ["supervisor.heartbeat", "core.ok"];
 function icon(p, size, color) {
   if (!p?.icon) return null;
   return p.tint ? svg(p.icon).size(size).flex_none().text_color(color) : image(p.icon).w(size).h(size).flex_none();
-}
-
-function folder(cwd) {
-  if (!cwd) return "";
-  const h = home();
-  return cwd === h ? "~" : cwd.startsWith(h + "/") ? "~" + cwd.slice(h.length) : cwd;
 }
 
 function nowSeconds() {
@@ -178,11 +174,12 @@ export default class AcceptHeader extends View {
   }
 
   render(cx) {
-    const t = theme();
     const p = this.me();
     if (!p) return div();
-    const name = ((p.program?.agent || p.program?.shell) && p.program.name) || p.title || p.program?.name || "shell";
-    const pic = icon(p.program, 14, t.dim);
+    const base = theme();
+    const background = p.program_background;
+    const t = background ? programInk(base, background) : base;
+    const pic = icon(p.program, 14, p.focused ? t.foreground : t.dim);
     const st = p.status;
     const pane = p.pane;
     const address = props()?.terminal;
@@ -190,20 +187,24 @@ export default class AcceptHeader extends View {
     return h_flex()
       .id(`pane-head-${pane}`)
       .size_full()
-      .px(10)
+      .px(14)
       .gap(8)
       .items_center()
-      .bg(t.background)
-      .border_b(1)
-      .border_color(t.border)
-      .text_size(12)
+      .when(!background, (el) => el.bg(t.background))
+      .text_size(12.5)
       .on_hover((hovered, cx) => { this.hovered = hovered; cx.notify(); })
       .on_click(() => run("pane.focus", { pane }))
-      .when(Boolean(pic), (el) => el.child(pic))
-      .child(div().flex_none().truncate().max_w(260).font_medium().text_color(t.foreground).child(name))
+      .when(Boolean(pic), (el) => el.child(div().flex_none().opacity(p.focused || background ? 1 : 0.6).child(pic)))
+      .child(div().flex_none().truncate().max_w(260).font_medium().text_color(p.focused ? t.foreground : t.muted).child(paneName(p)))
       .when(Boolean(address), (el) => el.child(div().flex_none().text_color(t.dim).child(`· ${address}`)))
       .when(Boolean(address) && (Boolean(mode) || this.hovered), (el) => el.child(this.marker(t, pane, mode)))
-      .child(div().flex_1().truncate().text_color(t.dim).child(folder(p.cwd)))
+      .when(p.zoomed, (el) => el.child(h_flex().id(`ph-zoomed-${pane}`).flex_none().h(20).px(7).gap(5).items_center().rounded(6)
+        .bg(t.accent + "24").text_size(11).font_medium().text_color(t.accent).cursor_pointer()
+        .hover((s) => s.bg(t.accent + "38")).tooltip("Show all panes")
+        .on_click((_e, cx) => { cx.stop_propagation(); run("pane.zoom", { pane }); })
+        .child(svg("mods/pane/unzoom.svg").size(12))
+        .child(`Zoomed · ${panes().filter((o) => o.tab === p.tab).length} panes`)))
+      .child(div().flex_1().truncate().text_color(t.dim).child(folderLabel(p.cwd, home(), p.branch)))
       .when(st === "working", (el) => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
       .when(st === "blocked", (el) => el.child(div().flex_none().px(6).h(18).flex().items_center().rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).child("Needs you")))
       .when(st === "done", (el) => el.child(div().size(7).flex_none().rounded(4).bg(t.done)))
