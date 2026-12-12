@@ -116,5 +116,13 @@ def process_name(record: Optional[dict]) -> Optional[str]:
     return os.path.basename(argv[0]).lstrip("-") or None
 
 
+def agent_state(record: Optional[dict]) -> Optional[str]:
+    """What the agent last reported (working, blocked, idle, done), or None when it reports nothing."""
+    status = (record or {}).get("status")
+    if isinstance(status, dict):
+        status = status.get("state")
+    return status if isinstance(status, str) and status else None
+
+
 def disarm(address: str) -> None:
     run_hc(["label", address, "%s=" % LABEL_MODE, "%s=" % LABEL_AT])

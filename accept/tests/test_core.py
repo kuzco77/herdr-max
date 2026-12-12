@@ -340,8 +340,13 @@ from supervisor import CoreSource, Supervisor, TuiSource, build_parser  # noqa: 
 
 
 class FakeSource:
-    def __init__(self, name, armed=None, live=None, process=None, screen="", error=None, crash=None, backend=None):
+    def __init__(
+        self, name, armed=None, live=None, process=None, screen="", error=None, crash=None, backend=None,
+        evented=False, states=None,
+    ):
         self.name = name
+        self.evented = evented
+        self.states = states or {}
         self.backend = backend or RecordingBackend(screen)
         self.armed = armed or {}
         self.live = live or {}
@@ -361,6 +366,9 @@ class FakeSource:
 
     def disarm(self, target, reason, live):
         self.disarmed.append((target, reason, live))
+
+    def agent_state(self, record):
+        return (record or {}).get("state")
 
 
 def core_armed(address, armed_at=1e12, mode=MODE_ALL):
@@ -666,6 +674,65 @@ class BackoffTest(unittest.TestCase):
         self.source.error = "socket gone"
         self.assertEqual(self.cycle_at(116.0), 1)
         self.assertEqual(self.supervisor.retry["tui"][0] - 116.0, 5.0)
+
+
+class CountingBackend(RecordingBackend):
+    def __init__(self) -> None:
+        super().__init__("")
+        self.reads = 0
+
+    def read_screen(self, target: str, lines: int) -> str:
+        self.reads += 1
+        return ""
+
+
+class FakeEvents:
+    def __init__(self, live: bool) -> None:
+        self.is_live = live
+        self.watched = None
+
+    def live(self) -> bool:
+        return self.is_live
+
+    def watch(self, addresses) -> None:
+        self.watched = sorted(addresses)
+
+
+class SupervisorEventsTest(unittest.TestCase):
+    def run_cycles(self, state_word, live=True, evented=True, times=(100.0, 101.0, 102.0)):
+        backend = CountingBackend()
+        source = FakeSource(
+            "core", armed={"t17": core_armed("t17")}, live={"t17": {"state": state_word}},
+            process={"t17": "claude"}, backend=backend, evented=evented,
+        )
+        events = FakeEvents(live)
+        supervisor = Supervisor(build_parser().parse_args(["--settle", "0"]), sources=[source], events=events)
+        polled = [supervisor.run_source(source, now) for now in times]
+        return backend.reads, polled, events
+
+    def test_live_stream_reads_a_steady_agent_once_and_does_not_poll(self) -> None:
+        reads, polled, events = self.run_cycles("working")
+        self.assertEqual(reads, 1)
+        self.assertEqual(polled, [False, False, False])
+        self.assertEqual(events.watched, ["t17"])
+
+    def test_live_stream_reads_a_blocked_agent_every_cycle(self) -> None:
+        self.assertEqual(self.run_cycles("blocked")[0], 3)
+
+    def test_live_stream_reads_a_steady_agent_again_after_the_safety_interval(self) -> None:
+        self.assertEqual(self.run_cycles("working", times=(100.0, 105.0, 110.0))[0], 2)
+
+    def test_agent_without_status_is_polled(self) -> None:
+        reads, polled, _events = self.run_cycles(None)
+        self.assertEqual((reads, polled), (3, [True, True, True]))
+
+    def test_without_a_live_stream_every_cycle_reads_and_polls(self) -> None:
+        reads, polled, _events = self.run_cycles("working", live=False)
+        self.assertEqual((reads, polled), (3, [True, True, True]))
+
+    def test_sources_without_events_ignore_the_stream(self) -> None:
+        reads, polled, events = self.run_cycles("working", evented=False)
+        self.assertEqual((reads, polled, events.watched), (3, [True, True, True], None))
 
 
 if __name__ == "__main__":
