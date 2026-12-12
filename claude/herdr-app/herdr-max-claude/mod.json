@@ -1,1 +1,8 @@
-{ "place": "none", "title": "New Claude", "overlay": { "kind": "dialog", "width": 460 } }
+{
+  "place": "none",
+  "title": "New Claude",
+  "overlay": { "kind": "dialog", "width": 460 },
+  "palette": [
+    { "title": "New Claude tab", "group": "Herdr Max", "command": "mod.open", "args": { "name": "herdr-max-claude" }, "words": "claude account session launcher clj cls cld" }
+  ]
+}

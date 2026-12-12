@@ -1,1 +1,8 @@
-{ "place": "none", "title": "Restore Claude", "overlay": { "kind": "dialog", "width": 640 } }
+{
+  "place": "none",
+  "title": "Restore Claude",
+  "overlay": { "kind": "dialog", "width": 640 },
+  "palette": [
+    { "title": "Restore Claude sessions into their tabs", "group": "Herdr Max", "command": "mod.open", "args": { "name": "herdr-max-claude-restore" }, "words": "claude resume session restore" }
+  ]
+}
