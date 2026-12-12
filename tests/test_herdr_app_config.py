@@ -153,6 +153,103 @@ def run_cli(*argv: str, stdin: str = "") -> "tuple[int, str, str]":
     return code, out.getvalue(), err.getvalue()
 
 
+SHIPPED_MAIN = {
+    "id": "root",
+    "type": "row",
+    "options": {"pane_gaps": {"kind": "choice", "default": "off", "choices": [{"value": "off", "label": "Off"}]}},
+    "children": [
+        {
+            "id": "main",
+            "type": "block",
+            "content": {"tab": "active", "pane": {"veil": 0.15, "header": {"content": {"mod": "sheet-pane"}, "program_background": True, "height": 32}}},
+        },
+    ],
+}
+
+
+def stale_clone(version: str = "0.1.14") -> dict:
+    clone = json.loads(json.dumps(LAYOUT))
+    clone["cloned_from"] = {"name": "main", "version": version}
+    return clone
+
+
+class RefreshLayoutTest(unittest.TestCase):
+    def test_version_tuple_reads_bare_and_cli_versions(self) -> None:
+        self.assertEqual(config.version_tuple("0.1.21"), (0, 1, 21))
+        self.assertEqual(config.version_tuple("herdr-app 0.1.21\n"), (0, 1, 21))
+        with self.assertRaises(ValueError):
+            config.version_tuple("herdr-app")
+
+    def test_clone_of_an_older_main_is_stale(self) -> None:
+        self.assertTrue(config.is_stale_clone(stale_clone("0.1.14"), (0, 1, 21)))
+        self.assertTrue(config.is_stale_clone(stale_clone("0.1.9"), (0, 1, 21)))
+
+    def test_clone_of_the_running_main_is_current(self) -> None:
+        self.assertFalse(config.is_stale_clone(stale_clone("0.1.21"), (0, 1, 21)))
+        self.assertFalse(config.is_stale_clone(stale_clone("0.1.22"), (0, 1, 21)))
+
+    def test_clone_with_an_unreadable_version_is_stale(self) -> None:
+        self.assertTrue(config.is_stale_clone(stale_clone("dev"), (0, 1, 21)))
+
+    def test_layout_not_cloned_from_main_is_left_alone(self) -> None:
+        self.assertFalse(config.is_stale_clone(json.loads(json.dumps(LAYOUT)), (0, 1, 21)))
+        other = stale_clone()
+        other["cloned_from"]["name"] = "terminals"
+        self.assertFalse(config.is_stale_clone(other, (0, 1, 21)))
+
+    def test_refreshed_layout_is_the_shipped_main_stamped_with_the_app_version(self) -> None:
+        fresh = config.refreshed_layout(SHIPPED_MAIN, "0.1.21")
+        self.assertEqual(fresh["cloned_from"], {"name": "main", "version": "0.1.21"})
+        self.assertEqual({k: v for k, v in fresh.items() if k != "cloned_from"}, SHIPPED_MAIN)
+        self.assertNotIn("cloned_from", SHIPPED_MAIN)
+
+    def test_header_on_a_refreshed_layout_keeps_the_shipped_frame(self) -> None:
+        fresh = config.refreshed_layout(SHIPPED_MAIN, "0.1.21")
+        self.assertTrue(config.set_header(fresh, "herdr-max-accept"))
+        header = fresh["children"][0]["content"]["pane"]["header"]
+        self.assertEqual(header, {"content": {"mod": "herdr-max-accept"}, "program_background": True, "height": 32})
+
+
+class RefreshLayoutCliTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.layout = root / "main-herdr-max.json"
+        self.main = root / "main.json"
+        self.backups = root / "backups"
+        self.main.write_text(json.dumps(SHIPPED_MAIN))
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def refresh(self, version: str = "herdr-app 0.1.21"):
+        return run_cli("refresh-layout", str(self.layout), str(self.main), version, str(self.backups))
+
+    def test_stale_clone_is_replaced_and_backed_up(self) -> None:
+        old = stale_clone("0.1.14")
+        self.layout.write_text(json.dumps(old))
+        code, out, err = self.refresh()
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("0.1.14", out)
+        self.assertEqual(json.loads(self.layout.read_text())["cloned_from"]["version"], "0.1.21")
+        self.assertEqual(json.loads((self.backups / "main-herdr-max.0.1.14.json").read_text()), old)
+
+    def test_current_clone_is_untouched(self) -> None:
+        self.layout.write_text(json.dumps(stale_clone("0.1.21")))
+        before = self.layout.read_text()
+        self.assertEqual(self.refresh(), (0, "", ""))
+        self.assertEqual(self.layout.read_text(), before)
+        self.assertFalse(self.backups.exists())
+
+    def test_unreadable_app_version_fails_and_changes_nothing(self) -> None:
+        self.layout.write_text(json.dumps(stale_clone("0.1.14")))
+        before = self.layout.read_text()
+        code, _out, err = self.refresh("herdr-app")
+        self.assertEqual(code, 1)
+        self.assertTrue(err)
+        self.assertEqual(self.layout.read_text(), before)
+
+
 class CheckKeysTest(unittest.TestCase):
     def setUp(self) -> None:
         self.dir = tempfile.TemporaryDirectory()

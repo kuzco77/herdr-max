@@ -9,6 +9,8 @@ usage:
   herdr_app_config.py set-header <layout.json> <mod>   frame panes with <mod> as header
   herdr_app_config.py add-link-handler <layout.json> <mod>   let <mod> take Ctrl/Cmd-clicked links (kept in place if listed)
   herdr_app_config.py set-file-links-option <layout.json>   declare Settings > Look "Open file links in" (Neovim / System default / Ask)
+  herdr_app_config.py refresh-layout <layout.json> <main.json> <app-version> <backup-dir>
+                                                replace a clone of an older main with the shipped main (old copy kept in backup-dir)
   herdr_app_config.py status-layout             print "layout" from `herdr-app status` JSON on stdin
   herdr_app_config.py status-errors             print "errors" from that JSON; exit 1 when any
   herdr_app_config.py terminal-addresses        print each "address" from `hc ls --json` on stdin
@@ -19,12 +21,14 @@ Missing files are an error: nothing is created.
 
 from __future__ import annotations
 
+import copy
 import json
 import os
+import re
 import shutil
 import sys
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, Tuple
 
 PREFIX_MOD = "herdr-max-prefix"
 OPEN_PREFIX = "mod.open:" + PREFIX_MOD
@@ -58,6 +62,7 @@ FILE_LINKS_OPTION = {
     ],
 }
 DEFAULT_HEADER = {"height": 30, "position": "top", "reveal": "always"}
+SOURCE_LAYOUT = "main"
 
 
 def _section(keys: dict, name: str) -> dict:
@@ -132,6 +137,33 @@ def set_option(layout: dict, key: str, option: dict) -> bool:
         return False
     options[key] = option
     return True
+
+
+def version_tuple(text: str) -> Tuple[int, ...]:
+    """(0, 1, 21) from "0.1.21" or `herdr-app --version` output ("herdr-app 0.1.21")."""
+    match = re.search(r"\d+(?:\.\d+)+", text)
+    if not match:
+        raise ValueError("no version in %r" % text.strip())
+    return tuple(int(part) for part in match.group(0).split("."))
+
+
+def is_stale_clone(layout: dict, app_version: Tuple[int, ...]) -> bool:
+    """True for a clone of main made by an older Herdr. Clones are never updated by Herdr,
+    so they miss later changes to main. A layout that is not a clone of main is never stale."""
+    cloned = layout.get("cloned_from")
+    if not isinstance(cloned, dict) or cloned.get("name") != SOURCE_LAYOUT:
+        return False
+    try:
+        return version_tuple(str(cloned.get("version", ""))) < app_version
+    except ValueError:
+        return True
+
+
+def refreshed_layout(shipped: dict, app_version: str) -> dict:
+    """The shipped main as a fresh clone, recorded the way layout.clone records it."""
+    fresh = copy.deepcopy(shipped)
+    fresh["cloned_from"] = {"name": SOURCE_LAYOUT, "version": app_version}
+    return fresh
 
 
 class ConfigError(Exception):
@@ -220,6 +252,25 @@ def _set_file_links_option(path: Path) -> int:
     return 0
 
 
+def _refresh_layout(path: Path, shipped_path: Path, app_version_text: str, backup_dir: Path) -> int:
+    try:
+        app_version = version_tuple(app_version_text)
+    except ValueError as exc:
+        raise ConfigError("app version: %s" % exc)
+    layout = _load(path)
+    if not is_stale_clone(layout, app_version):
+        return 0
+    shipped = _load(shipped_path)
+    old_version = str(layout["cloned_from"].get("version", "unknown"))
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    backup = backup_dir / ("%s.%s.json" % (path.stem, re.sub(r"[^\w.-]", "_", old_version)))
+    shutil.copy2(path, backup)
+    new_version = ".".join(str(part) for part in app_version)
+    _save(path, refreshed_layout(shipped, new_version))
+    print("refreshed %s from main %s -> %s; previous copy: %s" % (path.stem, old_version, new_version, backup))
+    return 0
+
+
 def _status_layout() -> int:
     layout = _stdin_json().get("layout")
     if not isinstance(layout, str) or not layout:
@@ -264,6 +315,8 @@ def main(argv: List[str]) -> int:
             return _add_link_handler(Path(argv[1]), argv[2])
         if len(argv) == 2 and argv[0] == "set-file-links-option":
             return _set_file_links_option(Path(argv[1]))
+        if len(argv) == 5 and argv[0] == "refresh-layout":
+            return _refresh_layout(Path(argv[1]), Path(argv[2]), argv[3], Path(argv[4]))
         if argv == ["status-layout"]:
             return _status_layout()
         if argv == ["status-errors"]:

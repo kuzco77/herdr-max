@@ -15,6 +15,11 @@
 # The Herdr window must be open (layout commands go through it). Answering is
 # done by the launchd supervisor: accept/scripts/install-launchd.sh.
 #
+# main-herdr-max is a clone of main, and Herdr never updates clones. When it was
+# cloned from an older Herdr, install rebuilds it from the shipped main (keeping
+# its clicks and Settings > Look choices, which Herdr stores by layout name) and
+# keeps the old file in $layout_backup_dir.
+#
 # Install records the layout shown before switching in
 # $state_dir/herdr-app-prev-layout; uninstall switches back to it (else main).
 # keys.json is copied once to keys.json.herdr-max-backup before the first edit.
@@ -28,6 +33,7 @@ repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 app_home="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
 state_dir="${HERDR_ACCEPT_STATE_DIR:-$HOME/.local/state/herdr-max/accept}"
 prev_layout_file="$state_dir/herdr-app-prev-layout"
+layout_backup_dir="$HOME/.local/state/herdr-max/layouts"
 mod="herdr-max-accept"
 mod_sources=(
   "prefix/herdr-app/herdr-max-prefix"
@@ -179,6 +185,8 @@ install() {
   if [ ! -f "$layout" ]; then
     app_do layout.clone --name main --as "$layout_name"
     [ -f "$layout" ] || die "layout.clone reported success but $layout does not exist"
+  else
+    python3 "$config" refresh-layout "$layout" "$app_home/layouts/main.json" "$(herdr-app --version)" "$layout_backup_dir"
   fi
   python3 "$config" set-header "$layout" "$mod"
   python3 "$config" add-link-handler "$layout" "$link_mod"
