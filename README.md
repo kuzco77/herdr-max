@@ -157,6 +157,8 @@ reads one key; `herdr-max --help` lists the commands:
 |---|---|---|
 | `c` | `claude [ACCOUNT] [NAME]` | new tab in this space running `ACCOUNT -n NAME` (named like the session, so restore finds it) |
 | `r` | `restore [all\|tab]` | resume Claude in named tabs whose Claude is gone; no argument lists them, then asks |
+| `v` | `split-right [TERMINAL]` | split the pane right (side by side); the new shell starts in its folder |
+| `h` | `split-down [TERMINAL]` | split the pane down (stacked); the new shell starts in its folder |
 | `i` | `ids [TERMINAL]` | space, tab, pane, terminal, agent, status and folder ids |
 | `y` | `accept [TERMINAL]` | toggle auto-accept, every dialog `⚡` |
 | `u` | `permissions [TERMINAL]` | toggle auto-accept, permission prompts only `🔐` |

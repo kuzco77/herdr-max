@@ -46,6 +46,8 @@ usage: herdr-max                          menu: press one of the keys below
                                (ACCOUNT: claude clj cls cld, default claude)
   r, restore [all|tab]         resume Claude in named tabs whose Claude is gone, from the
                                session named like the tab; no argument: list, then ask
+  v, split-right [TERMINAL]    split the pane right (side by side), new shell in its folder
+  h, split-down [TERMINAL]     split the pane down (stacked), new shell in its folder
   i, ids [TERMINAL]            space, tab, pane, terminal, agent, status and folder ids
   y, accept [TERMINAL]         toggle auto-accept: answer every dialog (⚡)
   u, permissions [TERMINAL]    toggle auto-accept: permission prompts only (🔐)
@@ -499,6 +501,21 @@ def cmd_ids(args: Sequence[str]) -> int:
     return 0
 
 
+def split_command(direction: str) -> Callable[[Sequence[str]], int]:
+    """Split the pane of TERMINAL (default: this one); the new shell starts in its folder."""
+
+    def run(args: Sequence[str]) -> int:
+        terminal = args[0] if args else _require_self()
+        where = locate(app_spaces(), terminal)
+        if not where:
+            raise HerdrError("%s is not shown in the Herdr window" % terminal)
+        app_do("pane.split", direction=direction, pane=where[3]["pane"])
+        print("split %s: %s" % (direction, terminal))
+        return 0
+
+    return run
+
+
 def _require_self() -> str:
     me = self_terminal()
     if not me:
@@ -515,11 +532,24 @@ COMMANDS: Dict[str, Callable[[Sequence[str]], int]] = {
     "off": accept_command("off"),
     "off-all": cmd_off_all,
     "ls": cmd_ls,
+    "split-right": split_command("right"),
+    "split-down": split_command("down"),
 }
-KEYS = {"c": "claude", "r": "restore", "i": "ids", "y": "accept", "u": "permissions", "Y": "off-all"}
+KEYS = {
+    "c": "claude",
+    "r": "restore",
+    "i": "ids",
+    "y": "accept",
+    "u": "permissions",
+    "Y": "off-all",
+    "v": "split-right",
+    "h": "split-down",
+}
 MENU = [
     ("c", "new Claude tab (account + name)"),
     ("r", "restore Claude sessions"),
+    ("v", "split right (side by side)"),
+    ("h", "split down (stacked)"),
     ("i", "ids of this terminal"),
     ("y", "auto-accept: toggle, every dialog ⚡"),
     ("u", "auto-accept: toggle, permissions only 🔐"),

@@ -192,6 +192,26 @@ class MainTest(unittest.TestCase):
         self.assertIn("auto-accept off: vps/t2", out)
 
 
+class SplitTest(unittest.TestCase):
+    def test_split_uses_the_terminal_pane(self) -> None:
+        spaces = [space("api", tab("tb1", "fix", terminal("t9")))]
+        calls = []
+        with mock.patch.object(cli, "app_spaces", return_value=spaces), mock.patch.object(
+            cli, "app_do", side_effect=lambda command, **args: calls.append((command, args))
+        ), redirect_stdout(io.StringIO()):
+            self.assertEqual(cli.main(["v", "t9"]), 0)
+            self.assertEqual(cli.main(["split-down", "t9"]), 0)
+        self.assertEqual(
+            calls,
+            [("pane.split", {"direction": "right", "pane": "p-t9"}), ("pane.split", {"direction": "down", "pane": "p-t9"})],
+        )
+
+    def test_split_of_a_hidden_terminal(self) -> None:
+        with mock.patch.object(cli, "app_spaces", return_value=[]), redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(cli.main(["h", "t9"]), 1)
+        self.assertIn("not shown in the Herdr window", err.getvalue())
+
+
 class AgentsTest(unittest.TestCase):
     def test_agents_with_tab_labels(self) -> None:
         s = space("api", tab("tb1", "1", terminal("t1", app="claude-code"), terminal("t2")), tab("tb2", "fix", terminal("t3", app="pi")))
