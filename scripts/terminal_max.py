@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""herdr-max from a shell: the ctrl-a menu of the Herdr app for places without it
-(the iOS / iPad app, SSH). Same keys as the menu; run `herdr-max --help`.
+"""terminal-max from a shell: the ctrl-a menu of the Herdr app for places without it
+(the iOS / iPad app, SSH). Same keys as the menu; run `terminal-max --help`.
 
 Talks to herdr-core with `hc` and to the open Herdr window with `herdr-app`, so it runs
 on the computer that shows the window. TERMINAL is a herdr-core address (`t13b`,
@@ -37,10 +37,10 @@ CLAUDE_APP = "claude-code"
 SHELLS = {"zsh", "bash", "sh", "fish", "dash", "ksh", "nu"}
 
 HELP = """\
-herdr-max: the ctrl-a menu of the Herdr app, from a shell.
+terminal-max: the ctrl-a menu of the Herdr app, from a shell.
 
-usage: herdr-max                          menu: press one of the keys below
-       herdr-max <command> [args]
+usage: terminal-max                       menu: press one of the keys below
+       terminal-max <command> [args]
 
   c, claude [ACCOUNT] [NAME]   new tab in this space running Claude as `ACCOUNT -n NAME`
                                (ACCOUNT: claude clj cls cld, default claude)
@@ -57,7 +57,7 @@ usage: herdr-max                          menu: press one of the keys below
   -h, --help                   this help
 
 TERMINAL defaults to the terminal the command runs in. Inside Claude Code, prefix a
-command with `!` (`! herdr-max y`) to act on that Claude.
+command with `!` (`! terminal-max y`) to act on that Claude.
 """
 
 
@@ -469,7 +469,7 @@ def cmd_restore(args: Sequence[str]) -> int:
         print("%s %-28s %-16s %s" % (mark, row["name"][:28], (row["space"] or "")[:16], row["alias"]))
     if choice is None:
         if not interactive():
-            print("run `herdr-max restore all` or `herdr-max restore tab` to resume them")
+            print("run `terminal-max restore all` or `terminal-max restore tab` to resume them")
             return 0
         print("a / Enter: restore all · t: this tab (*) · Esc: cancel")
         key = read_key()
@@ -586,11 +586,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         name = KEYS.get(args[0], args[0])
         command = COMMANDS.get(name)
         if command is None:
-            sys.stderr.write("herdr-max: unknown command %r\n\n%s" % (args[0], HELP))
+            sys.stderr.write("terminal-max: unknown command %r\n\n%s" % (args[0], HELP))
             return 2
         return command(args[1:])
     except HerdrError as error:
-        print("herdr-max: %s" % error, file=sys.stderr)
+        print("terminal-max: %s" % error, file=sys.stderr)
         return 1
 
 
