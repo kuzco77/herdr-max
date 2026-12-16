@@ -6,7 +6,7 @@ local here = debug.getinfo(1, "S").source:match("^@?(.*/)")
 package.path = here .. "?.lua;" .. here .. "../?.lua;" .. here .. "../?/init.lua;" .. package.path
 
 local t = require("lib")
-for _, name in ipairs({ "links_test", "ids_test", "claude_test", "prefix_test" }) do
+for _, name in ipairs({ "links_test", "ids_test", "claude_test", "prefix_test", "worktree_test" }) do
   t.file(name)
   local ok, err = pcall(require, name)
   if not ok then

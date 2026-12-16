@@ -1,0 +1,279 @@
+-- terminal-max for Rex: the ctrl+a keys of the Herdr prefix menu, and Terminal Max
+-- actions in the command palette (Claude launcher, ids, open a file in Neovim, new
+-- worktree, key help). Loaded by the block ./setup adds to ~/.config/rex/init.lua.
+
+local claude = require("terminal_max.claude")
+local ids = require("terminal_max.ids")
+local links = require("terminal_max.links")
+local prefix = require("terminal_max.prefix")
+local worktree = require("terminal_max.worktree")
+
+local TERMINAL = "com.superlogical.terminal"
+local SHELL = "com.superlogical.terminal.shell"
+local CATEGORY = "Terminal Max"
+
+local function must(result, err)
+  if result == nil then
+    error(err, 0)
+  end
+  return result
+end
+
+local function trim(text)
+  return ((text or ""):gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+-- The folder the block's shell last reported, else its foreground program's.
+local function block_pwd(block_id)
+  local reported = rex.block.call(TERMINAL, "pwd", { block_id = block_id })
+  local pwd = reported and links.pwd_from_url(reported.pwd)
+  if pwd then
+    return pwd
+  end
+  local process = rex.block.call(TERMINAL, "process", { block_id = block_id })
+  return process and process.foreground and process.foreground.cwd
+end
+
+local function each_block(view, fn)
+  for _, window in ipairs((view and view.windows) or {}) do
+    for _, layer in ipairs(window.layers or {}) do
+      for _, block in ipairs(layer.blocks or {}) do
+        if fn(window, block) then
+          return
+        end
+      end
+    end
+  end
+end
+
+local function copy(text)
+  local r, err = rex.exec({ "pbcopy" }, { stdin = text, timeout = 5 })
+  if r == nil or not r.ok then
+    error("could not copy: " .. (err or (r and r.stderr) or "pbcopy failed"), 0)
+  end
+end
+
+local function new_window(label, options)
+  return must(rex.session.new_window({
+    window_label = label,
+    layout = rex.layout.block({ flavor = SHELL, options = options }),
+  }))
+end
+
+local actions = {}
+
+-- ctrl+a c ----------------------------------------------------------------------
+
+function actions.terminal_max_claude(ctx)
+  local name = rex.ui.input({
+    title = "New Claude tab: tab + session name",
+    placeholder = "empty: a plain claude tab",
+    confirm = "Next: account",
+  })
+  if name == nil then
+    return
+  end
+  name = trim(name)
+  local items = {}
+  for _, alias in ipairs(claude.ACCOUNTS) do
+    items[#items + 1] = { id = alias, title = alias, icon = "person" }
+  end
+  local account = rex.ui.pick({ title = "Claude account for " .. claude.tab_name(name), items = items })
+  if account == nil then
+    return
+  end
+  new_window(claude.tab_name(name), { command = claude.launch_argv(account, name), cwd = block_pwd(ctx.block_id) })
+end
+
+-- ctrl+a i ----------------------------------------------------------------------
+
+local function go_to(ctx)
+  local typed = rex.ui.input({ title = "Go to a session, window or block id", placeholder = "block:… or the end of an id", confirm = "Go" })
+  local id = ids.clean_id(typed)
+  if not id then
+    return
+  end
+  local query = { context = { block_id = ctx.block_id, session_id = ctx.session_id }, kinds = { "session", "window", "block" }, queries = { id } }
+  local result = must(rex.call("target.resolve", query)).results[1]
+  if result.status ~= "resolved" and id:match("^block:") then
+    -- A block of another session: its full id names that session.
+    query.kinds, query.scope = { "block" }, { session = id }
+    result = must(rex.call("target.resolve", query)).results[1]
+  end
+  if result.status ~= "resolved" then
+    error(id .. ": " .. (result.reason ~= "" and result.reason or result.status), 0)
+  end
+  local target = result.target
+  if target.session_id ~= ctx.session_id then
+    rex.client.queue("session.select", { session_id = target.session_id })
+  end
+  if target.kind == "block" then
+    must(rex.session.focus_block({ session_id = target.session_id, block_id = target.block_id }))
+  elseif target.kind == "window" then
+    must(rex.session.focus_window({ session_id = target.session_id, window_id = target.window_id }))
+  end
+end
+
+function actions.terminal_max_ids(ctx)
+  local view = rex.session.view({})
+  local status = rex.block.call(TERMINAL, "program_status", { block_id = ctx.block_id })
+  local rows = ids.id_rows(ctx, view, status, block_pwd(ctx.block_id))
+  local items, values = {}, {}
+  for _, row in ipairs(rows) do
+    values[row[1]] = row[2]
+    items[#items + 1] = { id = row[1], title = row[1] .. "  " .. row[2], subtitle = row[3] ~= "" and row[3] or nil, icon = "tag" }
+  end
+  values["all"] = ids.all_line(rows)
+  items[#items + 1] = { id = "all", title = "All", subtitle = values["all"], icon = "tag" }
+  items[#items + 1] = { id = "go", title = "Go to…", subtitle = "a typed session, window or block id", icon = "link" }
+  local choice = rex.ui.pick({ title = "Ids: choose one to copy", items = items })
+  if choice == nil then
+    return
+  end
+  if choice == "go" then
+    return go_to(ctx)
+  end
+  copy(values[choice])
+end
+
+-- ctrl+a o ----------------------------------------------------------------------
+
+-- The paths among `paths` that are files on this machine, in one command.
+local function existing_files(paths)
+  local argv = { "sh", "-c", 'for p; do [ -f "$p" ] && printf "%s\\n" "$p"; done; exit 0', "sh" }
+  for path in pairs(paths) do
+    argv[#argv + 1] = path
+  end
+  local found = {}
+  local r = rex.exec(argv, { timeout = 10 })
+  for line in ((r and r.stdout) or ""):gmatch("[^\n]+") do
+    found[line] = true
+  end
+  return found
+end
+
+local function nvim_socket(process)
+  local r = rex.exec({ "sh", "-c", links.FIND_SOCKET, "sh", tostring(process.foreground.pid) }, { timeout = 5 })
+  return r and r.ok and trim(r.stdout) or nil
+end
+
+-- {block_id, socket} of the first Neovim in the session, first window first.
+local function find_editor(view)
+  local editor
+  each_block(view, function(_, block)
+    if block.creator_name == TERMINAL then
+      local process = rex.block.call(TERMINAL, "process", { block_id = block.block_id })
+      if links.is_nvim(process) then
+        local socket = nvim_socket(process)
+        if socket and socket ~= "" then
+          editor = { block_id = block.block_id, socket = socket }
+          return true
+        end
+      end
+    end
+  end)
+  return editor
+end
+
+function actions.terminal_max_links(ctx)
+  if ctx.server then
+    error("Open file: sessions on another host are not supported yet", 0)
+  end
+  local screen = must(rex.block.call(TERMINAL, "format", { block_id = ctx.block_id, trim = true, unwrap = true }))
+  local text = links.tail(screen.content or "", links.SCAN_LINES)
+  local pwd, home = block_pwd(ctx.block_id), os.getenv("HOME")
+  local candidates = {}
+  links.find_links(text, pwd, function(path)
+    candidates[path] = true
+    return false
+  end, home)
+  local files = next(candidates) and existing_files(candidates) or {}
+  local found = links.find_links(text, pwd, function(path)
+    return files[path] == true
+  end, home)
+  if #found == 0 then
+    error("Open file: no existing file path in this pane", 0)
+  end
+  local link = found[1]
+  if #found > 1 then
+    local items = {}
+    for i, l in ipairs(found) do
+      items[i] = { id = tostring(i), title = l.text, subtitle = l.path, icon = "document" }
+    end
+    local choice = rex.ui.pick({ title = "Open in Neovim", placeholder = "filter files", items = items })
+    if choice == nil then
+      return
+    end
+    link = found[tonumber(choice)]
+  end
+  local editor = find_editor(rex.session.view({}))
+  if editor then
+    local sent = rex.exec({ "nvim", "--server", editor.socket, "--remote-send", links.open_keys(link) }, { timeout = 5 })
+    if sent and sent.ok then
+      must(rex.session.focus_block({ block_id = editor.block_id }))
+      return
+    end
+  end
+  new_window("editor", { command = links.nvim_argv(link), cwd = pwd })
+end
+
+-- ctrl+a G ----------------------------------------------------------------------
+
+function actions.terminal_max_worktree(ctx)
+  local branch = rex.ui.input({ title = "New worktree", placeholder = "branch name", confirm = "Create worktree" })
+  if branch == nil then
+    return
+  end
+  branch = trim(branch)
+  if not worktree.slug(branch) then
+    error("New worktree: type a branch name with a letter or digit", 0)
+  end
+  local r = must(rex.exec.session(worktree.argv(branch), { block = ctx.block_id, timeout = 25 }))
+  local dir = worktree.parse_dir(r.output)
+  if not r.ok or not dir then
+    error("New worktree: " .. links.tail(trim(r.output), 3), 0)
+  end
+  new_window(branch, { cwd = dir })
+end
+
+-- ctrl+a ? ----------------------------------------------------------------------
+
+local bindings = prefix.load()
+
+function actions.terminal_max_help(ctx)
+  local key = rex.ui.pick({ title = "ctrl+a keys", placeholder = "filter keys", items = prefix.help_items(bindings) })
+  if key == nil then
+    return
+  end
+  local binding = prefix.find(bindings, key)
+  if prefix.is_lua(binding) then
+    -- Called directly, not through rex.invoke, so its own prompts still work.
+    return actions[binding.action](ctx, binding.args or {})
+  end
+  rex.client.queue(binding.action, binding.args)
+end
+
+-- Palette entries and keys --------------------------------------------------------
+
+local TITLES = {
+  terminal_max_claude = { "New Claude Tab…", "Name a tab and its Claude session, then pick the account" },
+  terminal_max_ids = { "Ids of This Pane…", "Copy the session, window, block or client id, or go to a typed id" },
+  terminal_max_links = { "Open File from Pane in Neovim…", "Open a path shown in this pane in the session's Neovim" },
+  terminal_max_worktree = { "New Git Worktree…", "Add a worktree for a branch and open it in a new window" },
+  terminal_max_help = { "Ctrl+A Keys…", "List the ctrl+a keys and run one" },
+}
+
+for name, title in pairs(TITLES) do
+  rex.action({
+    name = name,
+    title = title[1],
+    description = title[2],
+    category = CATEGORY,
+    keywords = "terminal-max herdr",
+    run = actions[name],
+  })
+end
+
+for _, binding in ipairs(bindings) do
+  rex.bind(binding.key, binding.action, binding.args)
+end
