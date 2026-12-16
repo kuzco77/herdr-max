@@ -23,6 +23,7 @@ sys.path.insert(0, str(REPO / "accept" / "scripts"))
 sys.path.insert(0, str(REPO / "claude" / "herdr-app" / "terminal-max-claude-restore"))
 
 import accept_state  # noqa: E402
+import rex_api  # noqa: E402
 import sessions  # noqa: E402
 
 MODE_ALL = accept_state.MODE_ALL
@@ -35,6 +36,7 @@ ACCOUNTS = ["claude", "clj", "cls", "cld"]
 DEFAULT_TAB_NAME = "claude"
 CLAUDE_APP = "claude-code"
 SHELLS = {"zsh", "bash", "sh", "fish", "dash", "ksh", "nu"}
+REX_PREFIX = "rex:"
 
 HELP = """\
 terminal-max: the ctrl-a menu of the Herdr app, from a shell.
@@ -57,7 +59,8 @@ usage: terminal-max                       menu: press one of the keys below
   -h, --help                   this help
 
 TERMINAL defaults to the terminal the command runs in. Inside Claude Code, prefix a
-command with `!` (`! terminal-max y`) to act on that Claude.
+command with `!` (`! terminal-max y`) to act on that Claude. In a Rex pane, y, u, off
+and Y act on the pane (rex:$REX_BLOCK); TERMINAL can also be rex:block:….
 """
 
 
@@ -279,6 +282,16 @@ def self_terminal() -> Optional[str]:
     return os.environ.get("HC_TERMINAL_ID") or None
 
 
+def self_target() -> Optional[str]:
+    """This terminal for auto-accept: herdr-core's, else this Rex pane's (rex:block:…)."""
+    block = os.environ.get("REX_BLOCK")
+    return self_terminal() or (REX_PREFIX + block if block else None)
+
+
+def rex_block(address: str) -> Optional[str]:
+    return address[len(REX_PREFIX):] if address.startswith(REX_PREFIX) else None
+
+
 def agents_in(space: dict) -> List[Tuple[str, dict]]:
     """("tab N name", entry) of each agent terminal in `space`."""
     rows = []
@@ -338,8 +351,10 @@ def pick_agent() -> Optional[str]:
 def resolve_target(args: Sequence[str]) -> Optional[str]:
     if args:
         return args[0][len("core:"):] if args[0].startswith("core:") else args[0]
-    me = _require_self()
-    if not interactive():
+    me = self_target()
+    if not me:
+        raise HerdrError("not inside a Herdr terminal or a Rex pane ($HC_TERMINAL_ID and $REX_BLOCK are unset): pass a TERMINAL")
+    if rex_block(me) or not interactive():
         return me
     record = hc("get", me)
     program = (record.get("foreground") or {}).get("name")
@@ -350,7 +365,13 @@ def resolve_target(args: Sequence[str]) -> Optional[str]:
 
 
 def set_mode(address: str, mode: Optional[str]) -> None:
-    hc(*label_args(address, mode, time.time()))
+    block = rex_block(address)
+    if block and mode:
+        rex_api.arm(block, mode)
+    elif block:
+        rex_api.disarm(block)
+    else:
+        hc(*label_args(address, mode, time.time()))
     if mode:
         line = "auto-accept %s %s: %s" % (MARKERS[mode], accept_state.MODE_TITLES[mode], address)
         if "/" not in address and not accept_state.supervisor_alive():
@@ -367,15 +388,27 @@ def accept_command(command: str) -> Callable[[Sequence[str]], int]:
             return 1
         if command == "off":
             set_mode(address, None)
-        else:
-            set_mode(address, next_mode(mode_of(hc("get", address)), command))
+            return 0
+        block = rex_block(address)
+        current = rex_api.mode_of(block) if block else mode_of(hc("get", address))
+        set_mode(address, next_mode(current, command))
         return 0
 
     return run
 
 
 def cmd_off_all(_args: Sequence[str]) -> int:
-    armed = armed_terminals()
+    """Every armed Rex block, then every armed herdr-core terminal. Without herdr-core
+    installed (Rex only) the Rex part still runs."""
+    armed = [REX_PREFIX + block for block in rex_api.armed()]
+    try:
+        armed += list(armed_terminals())
+    except HerdrError as error:
+        if not str(error).startswith("cannot run hc"):
+            print("herdr-core terminals not checked: %s" % error, file=sys.stderr)
+            for address in armed:
+                set_mode(address, None)
+            return 1
     if not armed:
         print("no armed terminals")
     failed = []
@@ -519,7 +552,8 @@ def split_command(direction: str) -> Callable[[Sequence[str]], int]:
 def _require_self() -> str:
     me = self_terminal()
     if not me:
-        raise HerdrError("not inside a Herdr terminal ($HC_TERMINAL_ID is unset): pass a TERMINAL")
+        hint = "; in Rex, use the ctrl+a keys (y, u and Y work here)" if os.environ.get("REX_BLOCK") else ""
+        raise HerdrError("not inside a Herdr terminal ($HC_TERMINAL_ID is unset): pass a TERMINAL" + hint)
     return me
 
 

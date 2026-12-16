@@ -214,6 +214,76 @@ class MainTest(unittest.TestCase):
         self.assertIn("auto-accept off: vps/t2", out)
 
 
+class RexTest(unittest.TestCase):
+    """terminal-max inside a Rex pane: auto-accept acts on rex:$REX_BLOCK."""
+
+    BLOCK = "block:01a2"
+
+    def run_main(self, argv, env=None, mode=None, armed=()):
+        out, err = io.StringIO(), io.StringIO()
+        calls = []
+        env = {"REX_BLOCK": self.BLOCK} if env is None else env
+        with mock.patch.dict("os.environ", env, clear=True), \
+                mock.patch.object(cli.rex_api, "mode_of", return_value=mode), \
+                mock.patch.object(cli.rex_api, "armed", return_value={b: None for b in armed}), \
+                mock.patch.object(cli.rex_api, "arm", side_effect=lambda b, m: calls.append(("arm", b, m))), \
+                mock.patch.object(cli.rex_api, "disarm", side_effect=lambda b: calls.append(("disarm", b))), \
+                mock.patch.object(cli.accept_state, "supervisor_alive", return_value=True), \
+                redirect_stdout(out), redirect_stderr(err):
+            code = cli.main(argv)
+        return code, out.getvalue(), err.getvalue(), calls
+
+    def test_u_arms_this_rex_block_for_permissions(self) -> None:
+        code, out, _, calls = self.run_main(["u"])
+        self.assertEqual(code, 0)
+        self.assertEqual(calls, [("arm", self.BLOCK, "permissions")])
+        self.assertIn("auto-accept 🔐 permissions only: rex:" + self.BLOCK, out)
+
+    def test_toggle_disarms_the_same_mode(self) -> None:
+        _, out, _, calls = self.run_main(["y"], mode="all")
+        self.assertEqual(calls, [("disarm", self.BLOCK)])
+        self.assertIn("auto-accept off: rex:" + self.BLOCK, out)
+
+    def test_toggle_switches_the_other_mode(self) -> None:
+        _, _, _, calls = self.run_main(["y"], mode="permissions")
+        self.assertEqual(calls, [("arm", self.BLOCK, "all")])
+
+    def test_explicit_rex_target(self) -> None:
+        _, _, _, calls = self.run_main(["off", "rex:block:other"], env={})
+        self.assertEqual(calls, [("disarm", "block:other")])
+
+    def test_herdr_terminal_wins_over_rex(self) -> None:
+        labels = []
+        with mock.patch.object(cli, "hc", side_effect=lambda *a: labels.append(a) or {}):
+            _, _, _, calls = self.run_main(["y"], env={"HC_TERMINAL_ID": "t7", "REX_BLOCK": self.BLOCK})
+        self.assertEqual(calls, [])
+        self.assertEqual(labels[-1][:2], ("label", "t7"))
+
+    def test_off_all_clears_rex_without_herdr(self) -> None:
+        with mock.patch.object(cli, "hc", side_effect=cli.HerdrError("cannot run hc: no such file")):
+            code, out, err, calls = self.run_main(["Y"], armed=["block:a", "block:b"])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(calls, [("disarm", "block:a"), ("disarm", "block:b")])
+        self.assertIn("auto-accept off: rex:block:b", out)
+
+    def test_off_all_reports_a_herdr_core_failure(self) -> None:
+        with mock.patch.object(cli, "hc", side_effect=cli.HerdrError("server busy")):
+            code, _, err, _ = self.run_main(["Y"], armed=["block:a"])
+        self.assertEqual(code, 1)
+        self.assertIn("server busy", err)
+
+    def test_no_terminal_anywhere_names_both(self) -> None:
+        code, _, err, _ = self.run_main(["y"], env={})
+        self.assertEqual(code, 1)
+        self.assertIn("HC_TERMINAL_ID", err)
+        self.assertIn("REX_BLOCK", err)
+
+    def test_herdr_only_commands_point_rex_users_to_the_keys(self) -> None:
+        code, _, err, _ = self.run_main(["ids"])
+        self.assertEqual(code, 1)
+        self.assertIn("ctrl+a", err)
+
+
 class SplitTest(unittest.TestCase):
     def test_split_uses_the_terminal_pane(self) -> None:
         spaces = [space("api", tab("tb1", "fix", terminal("t9")))]
