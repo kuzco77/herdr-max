@@ -2,8 +2,9 @@
 """Long-running supervisor: answers prompts on every armed pane and terminal.
 
 Runs outside herdr (launchd on macOS, systemd on Linux, see install-supervisor.sh) so it survives
-herdr restarts and reboots. Two sources are polled each cycle: herdr TUI panes
-armed in armed.json, and herdr-core terminals armed with the `accept` label.
+herdr restarts and reboots. Three sources are polled each cycle: herdr TUI panes
+armed in armed.json, herdr-core terminals armed with the `accept` label, and Rex
+blocks armed in rex_armed.json (rex_api.py).
 For each, it drops entries that closed or whose TTL expired, skips targets
 whose foreground process is not a known agent (a pane restored as a plain
 shell gets no key presses), and answers whatever dialog the rest show.
@@ -38,12 +39,14 @@ import accept_state as state  # noqa: E402
 import core_api  # noqa: E402
 from core_events import CoreEvents  # noqa: E402
 import herdr_api as herdr  # noqa: E402
+import rex_api  # noqa: E402
 from herdr_accept_tool import (  # noqa: E402
     DEFAULT_PREFER,
     Answerer,
     Backend,
     CoreBackend,
     HerdrError,
+    RexBackend,
     TuiBackend,
     log,
 )
@@ -168,6 +171,41 @@ class CoreSource:
             log("%s disarm failed: %s" % (target, error))
 
 
+class RexSource:
+    """Rex blocks armed from Rex (ctrl+a y / u, or terminal-max inside Rex).
+
+    Polled: each armed block is asked for its foreground process, which also tells
+    whether it still exists. Rex being unreachable raises, so the source backs off and
+    rex_armed.json is left as it is.
+    """
+
+    name = "rex"
+    evented = False
+
+    def __init__(self) -> None:
+        self.backend: Backend = RexBackend()
+
+    def agent_state(self, record: Optional[dict]) -> Optional[str]:
+        return rex_api.agent_state(record)
+
+    def snapshot(self) -> Snapshot:
+        armed = rex_api.armed()
+        live: Dict[str, dict] = {}
+        for block in armed:
+            try:
+                live[block] = rex_api.process(block)
+            except HerdrError as error:
+                if not rex_api.is_missing(error):
+                    raise
+        return armed, live, lambda block: rex_api.process_name(live.get(block))
+
+    def disarm(self, target: str, reason: str, live: bool) -> None:
+        if live:
+            rex_api.disarm(target)
+        else:
+            state.remove_panes([target], rex_api.STATE)
+
+
 class Supervisor:
     def __init__(
         self, args: argparse.Namespace, sources: Optional[list] = None, events: Optional[CoreEvents] = None
@@ -176,7 +214,7 @@ class Supervisor:
         self.prefer = re.compile(args.prefer)
         self.answerers: Dict[str, Answerer] = {}
         self.idle_reported: Dict[str, str] = {}
-        self.sources = sources if sources is not None else [TuiSource(), CoreSource()]
+        self.sources = sources if sources is not None else [TuiSource(), CoreSource(), RexSource()]
         self.retry: Dict[str, Tuple[float, float]] = {}
         self.events = events
         self.last_read: Dict[str, float] = {}
