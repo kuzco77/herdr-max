@@ -179,7 +179,8 @@ def rex_binary() -> str:
 
 
 def run_rex(args: List[str], timeout: float = 5.0) -> str:
-    return _run(rex_binary(), "rex", args, timeout)
+    """Never starts a Rex server: one the user quit stays quit."""
+    return _run(rex_binary(), "rex", ["--autostart=false"] + args, timeout)
 
 
 def rex_call(block: str, method: str, args: Optional[dict] = None, timeout: float = 5.0) -> dict:

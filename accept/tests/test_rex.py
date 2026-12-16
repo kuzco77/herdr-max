@@ -188,6 +188,60 @@ class RexStateTest(unittest.TestCase):
         self.assertEqual((fake.blocks[BLOCK]["label"], fake.blocks[other]["label"]), ("a", "b"))
 
 
+class RexReviewFixTest(unittest.TestCase):
+    def setUp(self) -> None:
+        if state.REX_STATE_FILE.exists():
+            state.REX_STATE_FILE.unlink()
+
+    def test_rex_calls_never_start_a_server(self) -> None:
+        done = mock.Mock(returncode=0, stdout="{}", stderr="")
+        with mock.patch("herdr_accept_tool.subprocess.run", return_value=done) as run:
+            tool.run_rex(["block", "inspect", BLOCK, "--json"])
+        self.assertIn("--autostart=false", run.call_args[0][0])
+
+    def test_only_a_missing_block_counts_as_closed(self) -> None:
+        self.assertTrue(rex_api.is_missing(NOT_FOUND))
+        for message in ('session "s" not found', 'method "process" not found', "block data provider not found"):
+            self.assertFalse(rex_api.is_missing(HerdrError(message)), message)
+
+    def test_server_restoring_sessions_does_not_drop_blocks(self) -> None:
+        fake = FakeRex()
+        with mock.patch("rex_api.run_rex", side_effect=fake):
+            rex_api.arm(BLOCK, MODE_ALL)
+        with mock.patch("rex_api.run_rex", side_effect=FakeRex(fail=HerdrError('session "s" not found'))):
+            with self.assertRaises(HerdrError):
+                supervisor.RexSource().snapshot()
+        self.assertEqual(list(state.load_state(state.REX_STATE_FILE)), [BLOCK])
+
+    def test_arm_that_cannot_mark_the_label_arms_nothing(self) -> None:
+        fake = FakeRex()
+        real = fake.__call__
+        def failing(args, timeout=5.0):
+            if args[:2] == ["block", "rename"]:
+                raise HerdrError("rex timed out: block rename")
+            return real(args, timeout)
+        with mock.patch("rex_api.run_rex", side_effect=failing):
+            with self.assertRaises(HerdrError):
+                rex_api.arm(BLOCK, MODE_ALL)
+        self.assertEqual(state.load_state(state.REX_STATE_FILE), {})
+
+    def test_disarm_with_rex_down_drops_the_entry_without_raising(self) -> None:
+        fake = FakeRex()
+        with mock.patch("rex_api.run_rex", side_effect=fake):
+            rex_api.arm(BLOCK, MODE_ALL)
+        with mock.patch("rex_api.run_rex", side_effect=FakeRex(fail=HerdrError("cannot run rex: refused"))):
+            self.assertIsNotNone(rex_api.disarm(BLOCK))
+            supervisor.RexSource().disarm(BLOCK, "ttl expired", live=True)
+        self.assertEqual(state.load_state(state.REX_STATE_FILE), {})
+
+    def test_writers_use_their_own_temporary_file(self) -> None:
+        moved = []
+        real_replace = os.replace
+        with mock.patch("accept_state.os.replace", side_effect=lambda a, b: moved.append(str(a)) or real_replace(a, b)):
+            state.save_state({}, state.REX_STATE_FILE)
+        self.assertIn(str(os.getpid()), moved[0])
+
+
 class RexTitleLabelTest(unittest.TestCase):
     """Rex shows a pane's terminal title in its header while the label is the default
     `shell`; a marked label would hide it, so the marker goes in front of the title."""

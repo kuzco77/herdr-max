@@ -20,9 +20,14 @@ function M.env(home)
   return { PATH = home .. "/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" }
 end
 
--- The line to report: the CLI's last line of output, else of its errors.
+-- The line to report: the CLI's last line of output, else of its errors. A failed run
+-- reports its errors first (off-all prints what it did turn off before failing).
 function M.message(result)
-  local text = (result.stdout ~= "" and result.stdout) or result.stderr or ""
+  local out, err = result.stdout or "", result.stderr or ""
+  local text = out ~= "" and out or err
+  if result.ok == false and err ~= "" then
+    text = err
+  end
   local last = ""
   for line in text:gmatch("[^\n]+") do
     last = line

@@ -29,3 +29,8 @@ t.test("message keeps the CLI's last line", function()
   t.eq(accept.message({ stdout = "a\nauto-accept 🔐 permissions only: rex:b\n", stderr = "" }), "auto-accept 🔐 permissions only: rex:b")
   t.eq(accept.message({ stdout = "", stderr = "terminal-max: boom\n" }), "terminal-max: boom")
 end)
+
+t.test("a failed run reports its error, not its last success line", function()
+  t.eq(accept.message({ ok = false, stdout = "auto-accept off: rex:b\n", stderr = "still armed: t7 (busy)\n" }), "still armed: t7 (busy)")
+  t.eq(accept.message({ ok = false, stdout = "only out\n", stderr = "" }), "only out")
+end)

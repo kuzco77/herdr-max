@@ -70,7 +70,8 @@ def load_state(path: Optional[Path] = None) -> Dict[str, Armed]:
 def save_state(state: Dict[str, Armed], path: Optional[Path] = None) -> None:
     path = path or STATE_FILE
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".json.tmp")
+    # A temporary file per process: the CLI and the supervisor may save at the same time.
+    tmp = path.with_name("%s.%d.tmp" % (path.name, os.getpid()))
     tmp.write_text(json.dumps({k: asdict(v) for k, v in state.items()}, indent=1))
     os.replace(tmp, path)
 

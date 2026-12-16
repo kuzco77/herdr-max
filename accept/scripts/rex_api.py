@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import accept_state as state  # noqa: E402
-from herdr_accept_tool import HerdrError, run_rex  # noqa: E402
+from herdr_accept_tool import HerdrError, log, run_rex  # noqa: E402
 
 STATE = state.REX_STATE_FILE
 # Labels Rex gives a block itself: the shell flavor's, and the one made from its id.
@@ -33,8 +33,9 @@ DEFAULT_LABEL = re.compile(r"^(shell|Block [0-9a-f]{8})$")
 
 def is_missing(error: HerdrError) -> bool:
     """The block is gone (rex exits 3: `block target "…" not found`), as opposed to Rex
-    being unreachable."""
-    return "not found" in str(error)
+    being unreachable or still restoring its sessions (`session … not found`)."""
+    message = str(error)
+    return "block target" in message and "not found" in message
 
 
 def _json(raw: str) -> dict:
@@ -117,20 +118,27 @@ def arm(block: str, mode: str) -> state.Armed:
         label_before=label_before,
         mode=mode,
     )
-    state.arm_pane(entry, STATE)
+    # The marker first: a block is never armed without showing it.
     rename(block, marked(label_before, mode, title(block) if is_default_label(label_before) else ""))
+    try:
+        state.arm_pane(entry, STATE)
+    except OSError:
+        rename(block, current)
+        raise
     return entry
 
 
 def disarm(block: str) -> Optional[state.Armed]:
-    """Drops the entry and restores the label; a closed block only loses its entry."""
+    """Drops the entry and restores the label. A closed block only loses its entry; when
+    Rex cannot be reached the entry still goes (nothing answers it any more) and the
+    failure is logged."""
     entry = state.remove_panes([block], STATE).get(block)
     if entry is not None:
         try:
             rename(block, state.unmarked_label(entry.label_before))
         except HerdrError as error:
             if not is_missing(error):
-                raise
+                log("%s disarmed, label not restored: %s" % (block, error))
     return entry
 
 
