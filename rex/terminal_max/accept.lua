@@ -20,6 +20,21 @@ function M.env(home)
   return { PATH = home .. "/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" }
 end
 
+-- client.action arguments that run `name` on the server holding the pane (ctx.server),
+-- from that server's own configuration: Rex for Mac runs an action from the local app's
+-- config even for a session on another host, but the pane, its rex_armed.json and the
+-- supervisor that answers it are on that host. off-all names no block.
+function M.forward(name, ctx)
+  local args = { action = name, session_id = ctx.session_id }
+  if name ~= "terminal_max_accept_off_all" then
+    args.block_id = ctx.block_id
+  end
+  if ctx.origin == "key" or ctx.origin == "palette" then
+    args.origin = ctx.origin
+  end
+  return args
+end
+
 -- The line to report: the CLI's last line of output, else of its errors. A failed run
 -- reports its errors first (off-all prints what it did turn off before failing).
 function M.message(result)

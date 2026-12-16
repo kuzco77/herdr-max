@@ -398,7 +398,10 @@ Auto-accept in Rex: `y` / `u` run `terminal-max accept|permissions rex:<block>` 
 the block label (restored on disarm, TTL expiry or close). The supervisor answers Rex
 panes as a third source next to the herdr TUI and herdr-core: it reads the screen as
 the last rows of the block's output and presses keys with `rex send-key`. Rex panes are
-polled every second while armed (no Rex event stream yet). `./setup` gives the
+polled every second while armed (no Rex event stream yet). For a pane in a session on
+another host (the Rex Mac app showing a remote server), the keys ask that host's Rex
+server to run its own action, so that host's supervisor answers; it needs terminal-max
+and its Rex config there too. `Y` turns auto-accept off here and on that host. `./setup` gives the
 supervisor the Rex CLI's path (`REX_BIN`). A pane still on Rex's default label shows
 its terminal title in the header, so it is marked as `⚡ <title>` and the label follows
 the title while armed.
