@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -56,6 +58,11 @@ usage: terminal-max                       menu: press one of the keys below
      off [TERMINAL]            auto-accept off
   Y, off-all                   auto-accept off on every terminal, remote machines too
      ls                        agents in this space, with their TERMINAL address
+     statusline-install [--wrap]  set Claude Code's statusLine (~/.claude/settings.json)
+                               to this; with --wrap, wrap the one set now
+     statusline [--wrap CMD]   for Claude Code's status line: ⚡ auto-accept / 🔐 permissions
+                               when this terminal is armed; --wrap runs CMD (an existing
+                               status line) with the same input and prints the marker first
   -h, --help                   this help
 
 TERMINAL defaults to the terminal the command runs in. Inside Claude Code, prefix a
@@ -549,6 +556,102 @@ def split_command(direction: str) -> Callable[[Sequence[str]], int]:
     return run
 
 
+STATUS_TEXT = {MODE_ALL: "⚡ auto-accept", MODE_PERMISSIONS: "🔐 permissions"}
+
+
+def armed_mode_here() -> Optional[str]:
+    """This terminal's auto-accept mode, from files and labels only (a status line runs
+    every few seconds): herdr-core label, herdr TUI armed.json, Rex rex_armed.json."""
+    terminal = self_terminal()
+    if terminal:
+        try:
+            return mode_of(hc("get", terminal, timeout=0.3))
+        except HerdrError:
+            return None
+    pane = os.environ.get("HERDR_PANE_ID")
+    if pane:
+        entry = accept_state.load_state().get(pane)
+        return entry.mode if entry else None
+    block = os.environ.get("REX_BLOCK")
+    return rex_api.mode_of(block) if block else None
+
+
+def cmd_statusline(args: Sequence[str]) -> int:
+    """Claude Code runs this with its status JSON on stdin. Never fails: a status line
+    with an error would hide the wrapped one."""
+    wrapped = args[1] if len(args) >= 2 and args[0] == "--wrap" else None
+    data = sys.stdin.read()
+    marker = STATUS_TEXT.get(armed_mode_here() or "", "")
+    output = ""
+    if wrapped:
+        try:
+            result = subprocess.run(["sh", "-c", wrapped], input=data, capture_output=True, text=True, timeout=10)
+            output = result.stdout if result.returncode == 0 else ""
+        except (OSError, subprocess.TimeoutExpired):
+            output = ""
+    if not marker:
+        sys.stdout.write(output)
+    elif output:
+        sys.stdout.write("%s  %s" % (marker, output))
+    else:
+        sys.stdout.write(marker + "\n")
+    return 0
+
+
+def statusline_command(program: str, current: Optional[str]) -> Optional[str]:
+    """The statusLine command that shows the marker: ours alone, or wrapping the one set
+    now. None when it already runs ours."""
+    if current and "statusline" in current and program in current:
+        return None
+    if not current:
+        return "%s statusline" % program
+    return "%s statusline --wrap %s" % (program, shlex.quote(current))
+
+
+SETTINGS_BACKUP_SUFFIX = ".terminal-max-backup"
+
+
+def install_statusline(path: Path, program: str, wrap: bool) -> Tuple[bool, str]:
+    """Point Claude Code's statusLine at `program statusline`. An existing status line is
+    only wrapped with `wrap`, by editing its command string in place (the rest of the
+    file keeps its formatting); the file is copied once to settings.json.terminal-max-backup
+    before the first change. Returns (changed, message)."""
+    text = path.read_text() if path.exists() else ""
+    try:
+        data = json.loads(text) if text.strip() else {}
+    except ValueError:
+        return False, "%s is not valid JSON; not changed" % path
+    line = data.get("statusLine") if isinstance(data, dict) else None
+    current = line.get("command") if isinstance(line, dict) else None
+    command = statusline_command(program, current)
+    if command is None:
+        return False, "Claude Code's status line already shows the auto-accept marker"
+    if current and not wrap:
+        return False, "Claude Code already has a status line; run `terminal-max statusline-install --wrap` to add the marker in front of it"
+    if current:
+        block = re.search(r'"statusLine"\s*:\s*\{[^{}]*?"command"\s*:\s*(%s)' % re.escape(json.dumps(current)), text)
+        if not block:
+            return False, "could not find the statusLine command in %s; not changed. Set it to: %s" % (path, command)
+        updated = text[:block.start(1)] + json.dumps(command) + text[block.end(1):]
+    else:
+        data = data if isinstance(data, dict) else {}
+        data["statusLine"] = {"type": "command", "command": command, "padding": 0}
+        updated = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    backup = path.with_name(path.name + SETTINGS_BACKUP_SUFFIX)
+    if path.exists() and not backup.exists():
+        shutil.copy2(path, backup)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(updated)
+    return True, "Claude Code's status line now runs: %s" % command
+
+
+def cmd_statusline_install(args: Sequence[str]) -> int:
+    program = str(Path.home() / ".local" / "bin" / "terminal-max")
+    changed, message = install_statusline(Path.home() / ".claude" / "settings.json", program, "--wrap" in args)
+    print(message)
+    return 0
+
+
 def _require_self() -> str:
     me = self_terminal()
     if not me:
@@ -568,6 +671,8 @@ COMMANDS: Dict[str, Callable[[Sequence[str]], int]] = {
     "ls": cmd_ls,
     "split-right": split_command("right"),
     "split-down": split_command("down"),
+    "statusline": cmd_statusline,
+    "statusline-install": cmd_statusline_install,
 }
 KEYS = {
     "c": "claude",
