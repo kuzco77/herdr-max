@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { folderLabel, paneName, programInk } from "../../herdr-app/herdr-max-accept/look.js";
+import { folderLabel, paneName, programInk } from "../../herdr-app/terminal-max-accept/look.js";
 
 const THEME = { foreground: "#ffffff", muted: "#aaaaaa", dim: "#888888", hover: "#222222", accent: "#3399ff", border: "#333333" };
 

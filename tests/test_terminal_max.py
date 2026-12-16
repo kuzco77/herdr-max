@@ -63,8 +63,17 @@ class ClaudeTabTest(unittest.TestCase):
         self.assertEqual(cli.launch_argv("claude", ""), ["zsh", "-ic", "claude"])
 
     def test_prefill_matches_mod(self) -> None:
-        command_js = (Path(cli.REPO) / "claude/herdr-app/herdr-max-claude/command.js").read_text()
+        command_js = (Path(cli.REPO) / "claude/herdr-app/terminal-max-claude/command.js").read_text()
         self.assertIn(cli.PREFILL, command_js)
+
+    def test_launch_argv_names_process_like_mod(self) -> None:
+        command_js = (Path(cli.REPO) / "claude/herdr-app/terminal-max-claude/command.js").read_text()
+        name = cli.launch_argv("cls", "x")[3]
+        self.assertEqual(name, "terminal-max-claude")
+        self.assertIn('"%s"' % name, command_js)
+
+    def test_restore_mod_path(self) -> None:
+        self.assertEqual(Path(cli.sessions.__file__).parent.name, "terminal-max-claude-restore")
 
 
 class RestoreTest(unittest.TestCase):
@@ -160,6 +169,19 @@ class MainTest(unittest.TestCase):
             self.run_main(["Y"])
             self.run_main(["claude", "clj", "x"])
         self.assertEqual(called, [("accept", ["t13b"]), ("off-all", []), ("claude", ["clj", "x"])])
+
+    def test_help_and_errors_name_terminal_max(self) -> None:
+        code, out, _ = self.run_main(["--help"])
+        self.assertEqual(code, 0)
+        self.assertTrue(out.startswith("terminal-max: "))
+        self.assertIn("usage: terminal-max ", out)
+        self.assertNotIn("herdr-max", out)
+        code, _, err = self.run_main(["nope"])
+        self.assertEqual(code, 2)
+        self.assertTrue(err.startswith("terminal-max: unknown command"))
+        with mock.patch.dict("os.environ", {}, clear=True):
+            _, _, err = self.run_main(["ids"])
+        self.assertTrue(err.startswith("terminal-max: "))
 
     def test_no_terminal_outside_herdr(self) -> None:
         with mock.patch.dict("os.environ", {}, clear=True):

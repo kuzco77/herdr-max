@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { byMachine, candidateTabs, restorable, resumeCommand } from "../../herdr-app/herdr-max-claude-restore/restore.js";
+import { byMachine, candidateTabs, restorable, resumeCommand } from "../../herdr-app/terminal-max-claude-restore/restore.js";
 
 const shell = { key: "shell", shell: true };
 const nvim = { key: "nvim", shell: false };

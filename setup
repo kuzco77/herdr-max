@@ -1,0 +1,480 @@
+#!/usr/bin/env bash
+# terminal-max setup. Safe to re-run: every step checks first and only changes what is missing.
+#
+#   ./setup                        this machine: everything that applies here
+#   ./setup node                   this machine: supervisor + CLI only (what a remote needs)
+#   ./setup remote <machine>...    copy this checkout to each hc machine and run `setup node` there
+#   ./setup remote --all           every machine in `hc machine ls`
+#   ./setup status [<machine>...]  what is installed here, or on those machines
+#   ./setup uninstall              remove terminal-max from this machine (keeps config backups)
+#
+# "Everything that applies" means: the auto-accept supervisor (launchd / systemd), the
+# terminal-max-accept CLI, the terminal-max CLI (the ctrl-a menu as shell commands), the
+# herdr TUI plugin and keys (when the herdr server is running), the Herdr app mods,
+# keys and layout (when the Herdr window is open), and the Rex ctrl+a keys and
+# Terminal Max actions (when a Rex server is running). Installs of
+# herdr-accept-tool, herdr-ids and herdr-claude-launcher are migrated and removed, and so
+# is an install from before the rename to terminal-max (herdr-max): its state is copied,
+# its supervisor, CLI, plugin, mods, keys and layout are replaced by the new names.
+set -euo pipefail
+
+repo="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export PATH="$HOME/.local/bin:$PATH"
+
+state_root="$HOME/.local/state/terminal-max"
+state_dir="$state_root/accept"
+old_state_root="$HOME/.local/state/herdr-max"
+legacy_state_dir="$HOME/.local/state/herdr-accept-tool"
+legacy_label="dev.kuzco77.herdr-accept-supervisor"
+label="dev.kuzco77.terminal-max-supervisor"
+unit="terminal-max-supervisor.service"
+cli_link="$HOME/.local/bin/terminal-max-accept"
+legacy_cli_link="$HOME/.local/bin/herdr-accept-tool"
+old_cli_link="$HOME/.local/bin/herdr-max-accept"
+menu_link="$HOME/.local/bin/terminal-max"
+old_label="dev.kuzco77.herdr-max-supervisor"
+tui_config="$HOME/.config/herdr/config.toml"
+tui_plugin_state="$HOME/.local/state/herdr/plugins"
+app_home="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
+# Rex's config file as this shell would guess it; the running server's own answer
+# (rex_config_path) wins, since REX_CONFIG / XDG_CONFIG_HOME are read by the server.
+rex_init="${REX_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/rex/init.lua}"
+remote_dir='$HOME/.local/share/terminal-max'
+legacy_plugins=(herdr-ids herdr-accept-tool herdr-claude-launcher herdr-max)
+legacy_mods=(accept-header ids claude-launcher)
+# Mods from before the rename. Their links dangle once this checkout has the new folders.
+old_mods=(herdr-max-prefix herdr-max-accept herdr-max-ids herdr-max-claude herdr-max-claude-restore herdr-max-nvim)
+
+ok() { printf '  ✓ %s\n' "$*"; }
+skip() { printf '  - %s\n' "$*"; }
+warn() { printf '  ! %s\n' "$*" >&2; }
+step() { printf '%s\n' "$*"; }
+die() {
+  printf 'error: %s\n' "$*" >&2
+  exit 1
+}
+
+# --- herdr-max (the name before terminal-max) ------------------------------------
+
+# Merges the old state into the new folder, then moves the old one aside, so a re-run
+# finds nothing to do. The new folder may already exist: the TUI plugin's actions run
+# from this checkout and write to it as soon as the new code is pulled. Files already
+# there win; armed panes from both are kept (the new entry wins for the same pane).
+# The old supervisor is stopped first so it cannot write to the old folder meanwhile.
+# (cp -n is not used: macOS's exits 1 when it skips a file, which stops this script.)
+read -r -d '' MERGE_STATE <<'PY' || true
+import json, os, shutil, sys
+def load(path):
+    try:
+        with open(path) as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+old_root, new_root = sys.argv[1], sys.argv[2]
+for folder, _, files in os.walk(old_root):
+    target = os.path.join(new_root, os.path.relpath(folder, old_root))
+    os.makedirs(target, exist_ok=True)
+    for name in files:
+        source, dest = os.path.join(folder, name), os.path.join(target, name)
+        if not os.path.exists(dest):
+            shutil.copy2(source, dest)
+        elif os.path.relpath(dest, new_root) == os.path.join("accept", "armed.json"):
+            old, new = load(source), load(dest)
+            merged = {**old, **new}
+            if merged != new:
+                with open(dest + ".tmp", "w") as f:
+                    json.dump(merged, f, indent=1)
+                os.replace(dest + ".tmp", dest)
+PY
+
+migrate_herdr_max() {
+  if [ -d "$old_state_root" ]; then
+    bash "$repo/accept/scripts/install-supervisor.sh" --remove-old | sed 's/^removed /  ✓ removed old supervisor /'
+    python3 -c "$MERGE_STATE" "$old_state_root" "$state_root"
+    local aside="$old_state_root.migrated"
+    [ ! -e "$aside" ] || aside="$aside-$(date +%Y%m%d%H%M%S)"
+    mv "$old_state_root" "$aside"
+    ok "moved state from $old_state_root to $state_root (old folder kept as $aside)"
+  fi
+  if [ -L "$old_cli_link" ] && [ "$(basename "$(readlink "$old_cli_link")")" = "herdr_accept_tool.py" ]; then
+    rm "$old_cli_link"
+    ok "removed CLI herdr-max-accept (now terminal-max-accept)"
+  fi
+}
+
+# On a remote, the copy `./setup remote` made under the old name. Called only once the
+# new supervisor runs; a git clone there is somebody's own checkout and is kept.
+remove_old_remote_copy() {
+  local old_remote="$HOME/.local/share/herdr-max"
+  if [ "$repo" = "$HOME/.local/share/terminal-max" ] && [ -f "$old_remote/setup" ] && [ ! -e "$old_remote/.git" ]; then
+    rm -rf "$old_remote"
+    ok "removed the old copy $old_remote"
+  fi
+}
+
+# --- legacy herdr-accept-tool ---------------------------------------------------
+
+migrate_legacy_supervisor() {
+  local plist="$HOME/Library/LaunchAgents/$legacy_label.plist"
+  if [ -f "$plist" ]; then
+    launchctl bootout "gui/$(id -u)/$legacy_label" 2>/dev/null || true
+    rm -f "$plist"
+    ok "stopped and removed legacy supervisor $legacy_label"
+  fi
+  if [ -d "$legacy_state_dir" ] && [ ! -e "$state_dir/armed.json" ]; then
+    mkdir -p "$state_dir"
+    cp -p "$legacy_state_dir"/* "$state_dir"/ 2>/dev/null || true
+    ok "copied armed panes and state from $legacy_state_dir"
+  fi
+  if [ -L "$legacy_cli_link" ] && [ "$(basename "$(readlink "$legacy_cli_link")")" = "herdr_accept_tool.py" ]; then
+    rm "$legacy_cli_link"
+    ok "removed legacy CLI herdr-accept-tool"
+  fi
+}
+
+# --- supervisor + CLI -----------------------------------------------------------
+
+install_supervisor() {
+  local output
+  if output="$(bash "$repo/accept/scripts/install-supervisor.sh" 2>&1)"; then
+    printf '%s\n' "$output" | grep -E '^removed dev\.|^removed .*\.service$' | sed 's/^removed /  ✓ removed old supervisor /' || true
+    ok "supervisor running ($(uname))"
+    printf '%s\n' "$output" | grep -E '^(note|warning)' | sed 's/^/    /' || true
+  else
+    warn "supervisor install failed:"
+    printf '%s\n' "$output" | sed 's/^/    /' >&2
+    return 1
+  fi
+}
+
+install_cli() {
+  mkdir -p "$(dirname "$cli_link")"
+  ln -sfn "$repo/accept/herdr_accept_tool.py" "$cli_link"
+  ok "CLI terminal-max-accept -> $repo/accept/herdr_accept_tool.py"
+}
+
+# The ctrl-a menu as shell commands. It drives the Herdr window (herdr-app), so only
+# the computer that shows the window gets it, not `./setup node` on a remote.
+install_menu_cli() {
+  mkdir -p "$(dirname "$menu_link")"
+  ln -sfn "$repo/scripts/terminal_max.py" "$menu_link"
+  ok "CLI terminal-max -> $repo/scripts/terminal_max.py"
+}
+
+# --- herdr TUI ------------------------------------------------------------------
+
+# `herdr plugin list` answers from a cache when the server is down, and plugin
+# link / unlink then fail; `herdr workspace list` needs the running server.
+tui_server_up() {
+  command -v herdr >/dev/null && herdr workspace list >/dev/null 2>&1
+}
+
+plugin_root() {
+  herdr plugin list --json 2>/dev/null | python3 -c '
+import sys, json
+for p in json.load(sys.stdin)["result"]["plugins"]:
+    if p["plugin_id"] == sys.argv[1]:
+        print(p.get("plugin_root", ""))
+' "$1" 2>/dev/null || true
+}
+
+# --- Rex -------------------------------------------------------------------------
+
+# Never starts a Rex server: setup only changes the config of one that is running.
+rex_server_up() { command -v rex >/dev/null && rex keymap --json --autostart=false >/dev/null 2>&1; }
+rex_config_path() { python3 "$repo/scripts/rex_config.py" path "$rex_init"; }
+
+install_rex() {
+  if ! command -v rex >/dev/null; then
+    skip "Rex not installed; skipped its keys (optional)"
+    return 0
+  fi
+  if ! rex_server_up; then
+    skip "Rex server not running; skipped its keys (open Rex and re-run ./setup)"
+    return 0
+  fi
+  local output init
+  init="$(rex_config_path)"
+  if ! output="$(python3 "$repo/scripts/rex_config.py" install "$init" "$repo/rex/terminal_max" 2>&1)"; then
+    warn "Rex keys not installed:"
+    printf '%s\n' "$output" | sed 's/^/    /' >&2
+    return 0
+  fi
+  [ -z "$output" ] || printf '%s\n' "$output" | sed 's/^/    /'
+  if ! output="$(rex config reload 2>&1)"; then
+    warn "rex config reload reported errors in $init:"
+    printf '%s\n' "$output" | grep -iE 'error|warn' | sed 's/^/    /' >&2
+    return 0
+  fi
+  ok "Rex: ctrl+a keys and Terminal Max actions loaded from $init"
+}
+
+install_tui() {
+  if ! command -v herdr >/dev/null; then
+    skip "herdr TUI not installed; skipped its plugin (optional, the Herdr app does not need it)"
+    return 0
+  fi
+  if ! tui_server_up; then
+    skip "herdr TUI server not running; skipped its plugin (start herdr and re-run ./setup if you use the TUI)"
+    return 0
+  fi
+  local old root
+  for old in "${legacy_plugins[@]}"; do
+    if [ -n "$(plugin_root "$old")" ]; then
+      herdr plugin unlink "$old" >/dev/null
+      ok "removed legacy plugin $old"
+    fi
+  done
+  for old in herdr-max herdr-ids; do
+    if [ -f "$tui_plugin_state/$old/labels.json" ] && [ ! -e "$tui_plugin_state/terminal-max/labels.json" ]; then
+      mkdir -p "$tui_plugin_state/terminal-max"
+      cp -p "$tui_plugin_state/$old/labels.json" "$tui_plugin_state/terminal-max/"
+    fi
+  done
+  root="$(plugin_root terminal-max)"
+  if [ -n "$root" ] && [ "$root" != "$repo" ]; then
+    herdr plugin unlink terminal-max >/dev/null
+    root=""
+  fi
+  if [ -z "$root" ]; then
+    herdr plugin link "$repo" >/dev/null
+    ok "linked TUI plugin terminal-max"
+  else
+    skip "TUI plugin terminal-max already linked"
+  fi
+  if [ -f "$tui_config" ]; then
+    python3 "$repo/scripts/herdr_tui_config.py" bind "$tui_config" | sed 's/^/    /'
+    herdr server reload-config >/dev/null 2>&1 || true
+    ok "TUI keys bound in $tui_config"
+  else
+    skip "no $tui_config; bind keys yourself (see README)"
+  fi
+}
+
+# --- Herdr app ------------------------------------------------------------------
+
+app_layout() {
+  herdr-app status 2>/dev/null | python3 -c 'import sys,json;print(json.load(sys.stdin).get("layout") or "")' 2>/dev/null || true
+}
+
+install_app() {
+  if ! command -v herdr-app >/dev/null || ! herdr-app status >/dev/null 2>&1; then
+    skip "Herdr app window not open here; skipped the app mods (open it and re-run ./setup)"
+    return 0
+  fi
+  local keys="$app_home/keys.json" layouts="$app_home/layouts" prev_file="$state_dir/herdr-app-prev-layout"
+  local prev="" mod output
+  python3 "$repo/scripts/herdr_app_config.py" remove-legacy-keys "$keys" | sed 's/^/    /'
+  for mod in "${old_mods[@]}"; do
+    if [ -L "$app_home/mods/$mod" ]; then
+      rm "$app_home/mods/$mod"
+      ok "removed app mod $mod (now ${mod/herdr-max-/terminal-max-})"
+    fi
+  done
+  local old_layout
+  for old_layout in main-herdr-max main-accept; do
+    if [ -f "$layouts/$old_layout.json" ] && [ ! -f "$layouts/main-terminal-max.json" ]; then
+      cp -p "$layouts/$old_layout.json" "$layouts/main-terminal-max.json"
+      ok "layout main-terminal-max copied from $old_layout"
+    fi
+  done
+  [ -s "$prev_file" ] && prev="$(<"$prev_file")"
+  if ! output="$(bash "$repo/scripts/install-herdr-app.sh" 2>&1)"; then
+    warn "Herdr app install failed:"
+    printf '%s\n' "$output" | sed 's/^/    /' >&2
+    return 1
+  fi
+  # The installer saved the layout shown before it switched. When that is a legacy
+  # layout (removed below), keep what was saved before, else fall back to main.
+  case "$(<"$prev_file")" in
+    main-accept | main-herdr-max)
+      case "$prev" in "" | main-accept | main-herdr-max) prev=main ;; esac
+      printf '%s\n' "$prev" >"$prev_file"
+      ;;
+  esac
+  ok "app mods, keys and layout main-terminal-max installed"
+  for mod in "${legacy_mods[@]}"; do
+    if [ -L "$app_home/mods/$mod" ]; then
+      rm "$app_home/mods/$mod"
+      ok "removed legacy app mod $mod"
+    fi
+  done
+  for old_layout in main-accept main-herdr-max; do
+    if [ -f "$layouts/$old_layout.json" ] && [ "$(app_layout)" != "$old_layout" ]; then
+      rm "$layouts/$old_layout.json"
+      ok "removed old layout $old_layout"
+    fi
+  done
+  if [ -d "$app_home/mods/tmux-prefix" ] && [ ! -L "$app_home/mods/tmux-prefix" ]; then
+    skip "ctrl-a now opens terminal-max-prefix; $app_home/mods/tmux-prefix is unused (delete it when ready)"
+  fi
+}
+
+# --- remote ---------------------------------------------------------------------
+
+# Extracts a base64 tar.gz from stdin into $HOME/.local/share/terminal-max, replacing it.
+read -r -d '' REMOTE_UNPACK <<'PY' || true
+import base64, io, os, shutil, sys, tarfile
+dest = os.path.expanduser("~/.local/share/terminal-max")
+tmp = dest + ".new"
+shutil.rmtree(tmp, ignore_errors=True)
+os.makedirs(tmp)
+with tarfile.open(fileobj=io.BytesIO(base64.b64decode(sys.stdin.read())), mode="r:gz") as tar:
+    for member in tar.getmembers():
+        if member.name.startswith("/") or ".." in member.name.split("/"):
+            sys.exit("refusing unsafe path in archive: " + member.name)
+    tar.extractall(tmp, **({"filter": "data"} if hasattr(tarfile, "data_filter") else {}))
+shutil.rmtree(dest, ignore_errors=True)
+os.rename(tmp, dest)
+print("unpacked to " + dest)
+PY
+
+all_machines() {
+  hc machine ls --json | python3 -c 'import sys,json;[print(m["name"]) for m in json.load(sys.stdin)["machines"]]'
+}
+
+ship() {
+  local machine="$1"
+  (cd "$repo" && git ls-files -co --exclude-standard | tar -czf - -T -) | base64 \
+    | hc exec -i --on "$machine" --timeout 120 python3 -c "$REMOTE_UNPACK"
+}
+
+remote() {
+  local machine failed=0
+  command -v hc >/dev/null || die "hc not on PATH"
+  [ "$#" -gt 0 ] || die "usage: ./setup remote <machine>... | --all   (machines: $(all_machines | tr '\n' ' '))"
+  if [ "$1" = "--all" ]; then
+    set -- $(all_machines)
+  fi
+  for machine in "$@"; do
+    step "== $machine"
+    if ! ship "$machine" | sed 's/^/  ✓ /'; then
+      warn "could not copy terminal-max to $machine"
+      failed=$((failed + 1))
+      continue
+    fi
+    if ! hc exec --on "$machine" --timeout 300 sh -c "PATH=\"\$HOME/.local/bin:\$PATH\" exec bash \"$remote_dir/setup\" node"; then
+      warn "setup failed on $machine"
+      failed=$((failed + 1))
+    fi
+  done
+  [ "$failed" -eq 0 ] || die "$failed machine(s) failed"
+}
+
+# --- status ---------------------------------------------------------------------
+
+supervisor_state() {
+  case "$(uname)" in
+    Darwin) launchctl print "gui/$(id -u)/$label" 2>/dev/null | awk '/^\tstate =/ {print $3; exit}' ;;
+    Linux) systemctl --user is-active "$unit" 2>/dev/null || true ;;
+  esac
+}
+
+status_local() {
+  local heartbeat="$state_dir/supervisor.heartbeat" age root
+  step "== $(hostname -s) ($(uname)) checkout $repo"
+  printf '  supervisor   %s\n' "$(supervisor_state | grep . || echo "not installed")"
+  if [ -f "$heartbeat" ]; then
+    age=$(( $(date +%s) - $(python3 -c 'import os,sys;print(int(os.path.getmtime(sys.argv[1])))' "$heartbeat") ))
+    printf '  heartbeat    %ss ago\n' "$age"
+  fi
+  printf '  cli          %s\n' "$( [ -L "$cli_link" ] && readlink "$cli_link" || echo "not installed")"
+  printf '  menu cli     %s\n' "$( [ -L "$menu_link" ] && readlink "$menu_link" || echo "not installed")"
+  if tui_server_up; then
+    root="$(plugin_root terminal-max)"
+    printf '  tui plugin   %s\n' "${root:-not linked}"
+  else
+    printf '  tui plugin   herdr not running\n'
+  fi
+  if command -v rex >/dev/null; then
+    root="$(rex_config_path)"
+    printf '  rex          %s\n' "$(python3 "$repo/scripts/rex_config.py" installed "$root" && echo "loaded from $root" || echo "not installed")"
+  fi
+  if [ -d "$app_home/mods" ]; then
+    printf '  app mods     %s\n' "$(cd "$app_home/mods" && ls -d terminal-max-* 2>/dev/null | tr '\n' ' ' | grep . || echo "none")"
+  fi
+  [ ! -f "$HOME/Library/LaunchAgents/$legacy_label.plist" ] || printf '  legacy       %s still installed (run ./setup)\n' "$legacy_label"
+  [ ! -f "$HOME/Library/LaunchAgents/$old_label.plist" ] || printf '  legacy       %s still installed (run ./setup)\n' "$old_label"
+  [ ! -L "$old_cli_link" ] || printf '  legacy       CLI %s still installed (run ./setup)\n' "$old_cli_link"
+}
+
+status() {
+  local machine
+  if [ "$#" -eq 0 ]; then
+    status_local
+    return
+  fi
+  [ "$1" != "--all" ] || set -- $(all_machines)
+  for machine in "$@"; do
+    hc exec --on "$machine" --timeout 60 sh -c "PATH=\"\$HOME/.local/bin:\$PATH\"; f=\"$remote_dir/setup\"; if [ -f \"\$f\" ]; then exec bash \"\$f\" status; else echo \"== $machine: terminal-max not installed (./setup remote $machine)\"; fi" || warn "$machine unreachable"
+  done
+}
+
+# --- uninstall ------------------------------------------------------------------
+
+uninstall() {
+  step "uninstall terminal-max"
+  if command -v herdr-app >/dev/null && herdr-app status >/dev/null 2>&1; then
+    bash "$repo/scripts/install-herdr-app.sh" --uninstall | sed 's/^/  ✓ /'
+  else
+    skip "Herdr app window not open; app mods left in place (open it and re-run)"
+  fi
+  if tui_server_up && [ -n "$(plugin_root terminal-max)" ]; then
+    herdr plugin unlink terminal-max >/dev/null
+    ok "unlinked TUI plugin (key bindings in $tui_config left as they are)"
+  fi
+  local rex_file
+  rex_file="$(command -v rex >/dev/null && rex_config_path || echo "$rex_init")"
+  if python3 "$repo/scripts/rex_config.py" installed "$rex_file" || [ -L "$(dirname "$rex_file")/terminal_max" ]; then
+    python3 "$repo/scripts/rex_config.py" uninstall "$rex_file" >/dev/null
+    if rex_server_up; then
+      rex config reload >/dev/null 2>&1 || true
+    fi
+    ok "removed the terminal-max block and link from $rex_file"
+  fi
+  bash "$repo/accept/scripts/install-supervisor.sh" --uninstall >/dev/null
+  ok "removed supervisor"
+  local link
+  for link in "$cli_link" "$old_cli_link"; do
+    if [ -L "$link" ]; then
+      rm "$link"
+      ok "removed CLI $(basename "$link")"
+    fi
+  done
+  if [ -L "$menu_link" ] && [ "$(basename "$(readlink "$menu_link")")" = "terminal_max.py" ]; then
+    rm "$menu_link"
+    ok "removed CLI terminal-max"
+  fi
+  skip "state in $state_dir kept"
+}
+
+# --- main -----------------------------------------------------------------------
+
+setup_node() {
+  step "terminal-max node setup on $(hostname -s)"
+  migrate_herdr_max
+  migrate_legacy_supervisor
+  install_supervisor
+  install_cli
+  remove_old_remote_copy
+}
+
+setup_all() {
+  setup_node
+  install_menu_cli
+  install_tui
+  install_app
+  install_rex
+  step "done. ./setup status shows what is installed; ./setup remote --all sets up your hc machines"
+}
+
+case "${1:-}" in
+  "") setup_all ;;
+  node) setup_node ;;
+  remote) shift; remote "$@" ;;
+  status) shift; status "$@" ;;
+  uninstall) uninstall ;;
+  -h|--help|help) awk 'NR > 1 && !/^#/ { exit } NR > 1 { sub(/^# ?/, ""); print }' "$0" ;;
+  *) die "unknown command '$1' (see ./setup --help)" ;;
+esac

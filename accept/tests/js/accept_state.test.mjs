@@ -12,7 +12,7 @@ import {
   nextMode,
   remoteStateReadArgs,
   supervisorWarning,
-} from "../../herdr-app/herdr-max-accept/state.js";
+} from "../../herdr-app/terminal-max-accept/state.js";
 
 test("toggle arms all, disarms all, switches permissions to all", () => {
   assert.equal(nextMode(null, "toggle"), "all");
@@ -170,7 +170,7 @@ test("remoteStateReadArgs reads a supervisor state file from that machine's home
     "read",
     "--on",
     "mac-mini-tvf",
-    ".local/state/herdr-max/accept/core.ok",
+    ".local/state/terminal-max/accept/core.ok",
   ]);
 });
 

@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FIND_SOCKET, editorPanes, nvimArgv, openKeys, fileLinksMode, systemOpenCommand } from "../../herdr-app/herdr-max-nvim/open.js";
+import { FIND_SOCKET, editorPanes, nvimArgv, openKeys, fileLinksMode, systemOpenCommand } from "../../herdr-app/terminal-max-nvim/open.js";
 
 const SPACE = {
   id: "sp1",
@@ -80,7 +80,7 @@ function findSocket(tmp, pid) {
 }
 
 test("FIND_SOCKET prints the socket named after the pid and fails without one", async () => {
-  const tmp = mkdtempSync(join(tmpdir(), "herdr-max-nvim-"));
+  const tmp = mkdtempSync(join(tmpdir(), "tmn-")); // short: macOS caps socket paths at 103 bytes
   try {
     const dir = join(tmp, "nvim.tester", "Ab12Cd");
     mkdirSync(dir, { recursive: true });

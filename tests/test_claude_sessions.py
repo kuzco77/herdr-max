@@ -11,7 +11,7 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "claude" / "herdr-app" / "herdr-max-claude-restore"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "claude" / "herdr-app" / "terminal-max-claude-restore"))
 
 import sessions  # noqa: E402
 

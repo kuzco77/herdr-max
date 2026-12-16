@@ -1,50 +1,49 @@
 #!/usr/bin/env bash
-# Install (or remove) herdr-max in the Herdr desktop app (herdr-app).
+# Install (or remove) terminal-max in the Herdr desktop app (herdr-app).
 #
 #   scripts/install-herdr-app.sh              install / reinstall
 #   scripts/install-herdr-app.sh --uninstall
 #
-# Links the herdr-max-prefix, herdr-max-accept, herdr-max-ids, herdr-max-claude,
-# herdr-max-claude-restore and herdr-max-nvim mods into the app, clones the main layout
-# as main-herdr-max with herdr-max-accept as the pane header, herdr-max-nvim in its
+# Links the terminal-max-prefix, terminal-max-accept, terminal-max-ids, terminal-max-claude,
+# terminal-max-claude-restore and terminal-max-nvim mods into the app, clones the main layout
+# as main-terminal-max with terminal-max-accept as the pane header, terminal-max-nvim in its
 # link_handlers and a Settings > Look option "Open file links in" (Neovim / System
 # default / Ask), and binds
 # ctrl-a (prefix popup: tabs, panes, spaces, ...), ctrl-a y / u / shift-y (accept),
 # ctrl-a i (ids), ctrl-a c (claude), ctrl-a r (restore Claude sessions).
 # Bindings of the old tmux-prefix mod are replaced, not reported as conflicts.
 # The Herdr window must be open (layout commands go through it). Answering is
-# done by the launchd supervisor: accept/scripts/install-launchd.sh.
+# done by the supervisor: accept/scripts/install-supervisor.sh.
 #
-# main-herdr-max is a clone of main, and Herdr never updates clones. When it was
+# main-terminal-max is a clone of main, and Herdr never updates clones. When it was
 # cloned from an older Herdr, install rebuilds it from the shipped main (keeping
 # its clicks and Settings > Look choices, which Herdr stores by layout name) and
 # keeps the old file in $layout_backup_dir.
 #
 # Install records the layout shown before switching in
 # $state_dir/herdr-app-prev-layout; uninstall switches back to it (else main).
-# keys.json is copied once to keys.json.herdr-max-backup before the first edit.
+# keys.json is copied once to keys.json.terminal-max-backup before the first edit.
 #
-# --uninstall first disarms every armed herdr-core terminal (local and remote),
-# because the supervisor keeps answering them after the mod and keys are gone.
+# --uninstall first disarms every armed herdr-core terminal (local and remote).
 # If one cannot be disarmed it exits 1 and removes nothing.
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 app_home="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
-state_dir="${HERDR_ACCEPT_STATE_DIR:-$HOME/.local/state/herdr-max/accept}"
+state_dir="${HERDR_ACCEPT_STATE_DIR:-$HOME/.local/state/terminal-max/accept}"
 prev_layout_file="$state_dir/herdr-app-prev-layout"
-layout_backup_dir="$HOME/.local/state/herdr-max/layouts"
-mod="herdr-max-accept"
+layout_backup_dir="$HOME/.local/state/terminal-max/layouts"
+mod="terminal-max-accept"
 mod_sources=(
-  "prefix/herdr-app/herdr-max-prefix"
-  "accept/herdr-app/herdr-max-accept"
-  "ids/herdr-app/herdr-max-ids"
-  "claude/herdr-app/herdr-max-claude"
-  "claude/herdr-app/herdr-max-claude-restore"
-  "nvim/herdr-app/herdr-max-nvim"
+  "prefix/herdr-app/terminal-max-prefix"
+  "accept/herdr-app/terminal-max-accept"
+  "ids/herdr-app/terminal-max-ids"
+  "claude/herdr-app/terminal-max-claude"
+  "claude/herdr-app/terminal-max-claude-restore"
+  "nvim/herdr-app/terminal-max-nvim"
 )
-link_mod="herdr-max-nvim"
-layout_name="main-herdr-max"
+link_mod="terminal-max-nvim"
+layout_name="main-terminal-max"
 layout="$app_home/layouts/$layout_name.json"
 keys="$app_home/keys.json"
 config="$repo/scripts/herdr_app_config.py"
@@ -143,7 +142,7 @@ uninstall() {
       rm "$link"
     fi
   done
-  echo "removed herdr-max mods, $layout_name and its keys$switched"
+  echo "removed terminal-max mods, $layout_name and its keys$switched"
 }
 
 # Polls the app's own error list: it re-reads edited files live, so give it a moment.
@@ -190,13 +189,15 @@ install() {
   fi
   python3 "$config" set-header "$layout" "$mod"
   python3 "$config" add-link-handler "$layout" "$link_mod"
+  # A layout copied from main-herdr-max still lists the mod's name from before the rename.
+  python3 "$config" remove-link-handler "$layout" herdr-max-nvim
   python3 "$config" set-file-links-option "$layout"
   app_do layout.switch --name "$layout_name"
 
   python3 "$config" add-keys "$keys"
   wait_for_clean_status
 
-  echo "installed herdr-max mods (layout $layout_name, keys ctrl-a and ctrl-a y / u / shift-y / i / c / r, file links: Settings > Look > Open file links in)"
+  echo "installed terminal-max mods (layout $layout_name, keys ctrl-a and ctrl-a y / u / shift-y / i / c / r, file links: Settings > Look > Open file links in)"
 }
 
 command -v herdr-app >/dev/null || die "herdr-app not on PATH"

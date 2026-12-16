@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { PREFILL, launchArgv } from "../../herdr-app/herdr-max-claude/command.js";
+import { PREFILL, launchArgv } from "../../herdr-app/terminal-max-claude/command.js";
 
 test("empty name runs the alias alone, no prefill", () => {
   assert.deepEqual(launchArgv("clj", ""), ["zsh", "-ic", "clj"]);

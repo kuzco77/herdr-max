@@ -35,29 +35,30 @@ class KeysTest(unittest.TestCase):
     def test_add_keys_merges_into_global(self) -> None:
         keys = {"global": {"ctrl-a t": "tab.new"}, "terminal": {}}
         self.assertEqual(config.add_keys(keys), [])
-        self.assertEqual(keys["global"]["ctrl-a"], "mod.open:herdr-max-prefix")
-        self.assertEqual(keys["global"]["ctrl-a y"], "herdr-max-accept.toggle")
-        self.assertEqual(keys["global"]["ctrl-a u"], "herdr-max-accept.toggle-permissions")
-        self.assertEqual(keys["global"]["ctrl-a shift-y"], "herdr-max-accept.disarm-all")
-        self.assertEqual(keys["global"]["ctrl-a i"], "mod.open:herdr-max-ids")
-        self.assertEqual(keys["global"]["ctrl-a c"], "mod.open:herdr-max-claude")
-        self.assertEqual(keys["global"]["ctrl-a r"], "mod.open:herdr-max-claude-restore")
+        self.assertEqual(keys["global"]["ctrl-a"], "mod.open:terminal-max-prefix")
+        self.assertEqual(keys["global"]["ctrl-a y"], "terminal-max-accept.toggle")
+        self.assertEqual(keys["global"]["ctrl-a u"], "terminal-max-accept.toggle-permissions")
+        self.assertEqual(keys["global"]["ctrl-a shift-y"], "terminal-max-accept.disarm-all")
+        self.assertEqual(keys["global"]["ctrl-a i"], "mod.open:terminal-max-ids")
+        self.assertEqual(keys["global"]["ctrl-a c"], "mod.open:terminal-max-claude")
+        self.assertEqual(keys["global"]["ctrl-a r"], "mod.open:terminal-max-claude-restore")
         self.assertEqual(keys["global"]["ctrl-a t"], "tab.new")
 
     def test_add_keys_binds_the_prefix_in_terminals_and_inside_the_popup(self) -> None:
         keys = {"terminal": {"cmd-c": "terminal.copy"}}
         self.assertEqual(config.add_keys(keys), [])
-        self.assertEqual(keys["terminal"], {"cmd-c": "terminal.copy", "ctrl-a": "mod.open:herdr-max-prefix"})
-        self.assertEqual(keys["mod:herdr-max-prefix"], {"ctrl-a": "herdr-max-prefix.send-prefix"})
+        self.assertEqual(keys["terminal"], {"cmd-c": "terminal.copy", "ctrl-a": "mod.open:terminal-max-prefix"})
+        self.assertEqual(keys["mod:terminal-max-prefix"], {"ctrl-a": "terminal-max-prefix.send-prefix"})
 
     def test_add_keys_replaces_tmux_prefix_bindings(self) -> None:
         keys = {
-            "global": {"ctrl-a": "mod.open:tmux-prefix"},
+            "global": {"ctrl-a": "mod.open:tmux-prefix", "ctrl-a y": "accept-header.toggle"},
             "terminal": {"ctrl-a": "mod.open:tmux-prefix"},
         }
         self.assertEqual(config.add_keys(keys), [])
-        self.assertEqual(keys["global"]["ctrl-a"], "mod.open:herdr-max-prefix")
-        self.assertEqual(keys["terminal"]["ctrl-a"], "mod.open:herdr-max-prefix")
+        self.assertEqual(keys["global"]["ctrl-a"], "mod.open:terminal-max-prefix")
+        self.assertEqual(keys["global"]["ctrl-a y"], "terminal-max-accept.toggle")
+        self.assertEqual(keys["terminal"]["ctrl-a"], "mod.open:terminal-max-prefix")
 
     def test_add_keys_reports_conflicts_outside_global_with_their_section(self) -> None:
         keys = {"terminal": {"ctrl-a": "send:\u0001"}}
@@ -81,47 +82,47 @@ class KeysTest(unittest.TestCase):
         config.remove_keys(keys)
         self.assertEqual(keys["global"], {"ctrl-a t": "tab.new", "ctrl-a u": "something.else"})
         self.assertNotIn("terminal", keys)
-        self.assertNotIn("mod:herdr-max-prefix", keys)
+        self.assertNotIn("mod:terminal-max-prefix", keys)
 
 
 class HeaderTest(unittest.TestCase):
     def test_set_header_points_tab_block_at_mod(self) -> None:
         layout = {"children": [dict(LAYOUT["children"][0]), {"content": {"tab": "active", "pane": {"gap": 8, "header": {"content": {"mod": "pane"}, "height": 30}}}}]}
-        self.assertTrue(config.set_header(layout, "herdr-max-accept"))
-        self.assertEqual(layout["children"][1]["content"]["pane"]["header"]["content"]["mod"], "herdr-max-accept")
+        self.assertTrue(config.set_header(layout, "terminal-max-accept"))
+        self.assertEqual(layout["children"][1]["content"]["pane"]["header"]["content"]["mod"], "terminal-max-accept")
         self.assertEqual(layout["children"][1]["content"]["pane"]["header"]["height"], 30)
 
     def test_set_header_adds_header_when_missing(self) -> None:
         layout = {"content": {"tab": "active", "pane": {"gap": 8}}}
-        self.assertTrue(config.set_header(layout, "herdr-max-accept"))
+        self.assertTrue(config.set_header(layout, "terminal-max-accept"))
         self.assertEqual(
             layout["content"]["pane"]["header"],
-            {"content": {"mod": "herdr-max-accept"}, "height": 30, "position": "top", "reveal": "always"},
+            {"content": {"mod": "terminal-max-accept"}, "height": 30, "position": "top", "reveal": "always"},
         )
 
     def test_set_header_without_tab_block(self) -> None:
-        self.assertFalse(config.set_header({"content": {"mod": "spaces"}}, "herdr-max-accept"))
+        self.assertFalse(config.set_header({"content": {"mod": "spaces"}}, "terminal-max-accept"))
 
 
 class LinkHandlerTest(unittest.TestCase):
     def test_add_link_handler_creates_the_list(self) -> None:
         layout = dict(LAYOUT)
-        self.assertTrue(config.add_link_handler(layout, "herdr-max-nvim"))
-        self.assertEqual(layout["link_handlers"], ["herdr-max-nvim"])
+        self.assertTrue(config.add_link_handler(layout, "terminal-max-nvim"))
+        self.assertEqual(layout["link_handlers"], ["terminal-max-nvim"])
 
     def test_add_link_handler_appends_after_existing_handlers(self) -> None:
         layout = {"link_handlers": ["my-browser"]}
-        self.assertTrue(config.add_link_handler(layout, "herdr-max-nvim"))
-        self.assertEqual(layout["link_handlers"], ["my-browser", "herdr-max-nvim"])
+        self.assertTrue(config.add_link_handler(layout, "terminal-max-nvim"))
+        self.assertEqual(layout["link_handlers"], ["my-browser", "terminal-max-nvim"])
 
     def test_add_link_handler_keeps_a_listed_mod_where_it_is(self) -> None:
-        layout = {"link_handlers": ["herdr-max-nvim", "my-browser"]}
-        self.assertFalse(config.add_link_handler(layout, "herdr-max-nvim"))
-        self.assertEqual(layout["link_handlers"], ["herdr-max-nvim", "my-browser"])
+        layout = {"link_handlers": ["terminal-max-nvim", "my-browser"]}
+        self.assertFalse(config.add_link_handler(layout, "terminal-max-nvim"))
+        self.assertEqual(layout["link_handlers"], ["terminal-max-nvim", "my-browser"])
 
     def test_add_link_handler_rejects_a_non_list(self) -> None:
         with self.assertRaises(ValueError):
-            config.add_link_handler({"link_handlers": "herdr-max-nvim"}, "herdr-max-nvim")
+            config.add_link_handler({"link_handlers": "terminal-max-nvim"}, "terminal-max-nvim")
 
 
 class OptionTest(unittest.TestCase):
@@ -205,16 +206,16 @@ class RefreshLayoutTest(unittest.TestCase):
 
     def test_header_on_a_refreshed_layout_keeps_the_shipped_frame(self) -> None:
         fresh = config.refreshed_layout(SHIPPED_MAIN, "0.1.21")
-        self.assertTrue(config.set_header(fresh, "herdr-max-accept"))
+        self.assertTrue(config.set_header(fresh, "terminal-max-accept"))
         header = fresh["children"][0]["content"]["pane"]["header"]
-        self.assertEqual(header, {"content": {"mod": "herdr-max-accept"}, "program_background": True, "height": 32})
+        self.assertEqual(header, {"content": {"mod": "terminal-max-accept"}, "program_background": True, "height": 32})
 
 
 class RefreshLayoutCliTest(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         root = Path(self.tmp.name)
-        self.layout = root / "main-herdr-max.json"
+        self.layout = root / "main-terminal-max.json"
         self.main = root / "main.json"
         self.backups = root / "backups"
         self.main.write_text(json.dumps(SHIPPED_MAIN))
@@ -232,7 +233,7 @@ class RefreshLayoutCliTest(unittest.TestCase):
         self.assertEqual((code, err), (0, ""))
         self.assertIn("0.1.14", out)
         self.assertEqual(json.loads(self.layout.read_text())["cloned_from"]["version"], "0.1.21")
-        self.assertEqual(json.loads((self.backups / "main-herdr-max.0.1.14.json").read_text()), old)
+        self.assertEqual(json.loads((self.backups / "main-terminal-max.0.1.14.json").read_text()), old)
 
     def test_current_clone_is_untouched(self) -> None:
         self.layout.write_text(json.dumps(stale_clone("0.1.21")))
@@ -297,14 +298,14 @@ class WriteCommandsTest(unittest.TestCase):
         self.dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.dir.cleanup)
         self.keys = Path(self.dir.name) / "keys.json"
-        self.backup = Path(self.dir.name) / "keys.json.herdr-max-backup"
+        self.backup = Path(self.dir.name) / "keys.json.terminal-max-backup"
         self.original = '{"global": {"ctrl-a t": "tab.new"}}'
         self.keys.write_text(self.original)
 
     def test_add_keys_backs_up_once_before_first_write(self) -> None:
         self.assertEqual(run_cli("add-keys", str(self.keys))[0], 0)
         self.assertEqual(self.backup.read_text(), self.original)
-        self.assertIn("herdr-max-accept.toggle", self.keys.read_text())
+        self.assertIn("terminal-max-accept.toggle", self.keys.read_text())
         self.keys.write_text('{"global": {"ctrl-a t": "changed"}}')
         run_cli("remove-keys", str(self.keys))
         self.assertEqual(self.backup.read_text(), self.original)
@@ -344,36 +345,37 @@ class WriteCommandsTest(unittest.TestCase):
         self.assertEqual(self.keys.read_text(), "{oops")
 
     def test_set_header_missing_layout_fails_and_is_not_created(self) -> None:
-        layout = Path(self.dir.name) / "main-herdr-max.json"
-        code, _, err = run_cli("set-header", str(layout), "herdr-max-accept")
+        layout = Path(self.dir.name) / "main-terminal-max.json"
+        code, _, err = run_cli("set-header", str(layout), "terminal-max-accept")
         self.assertEqual(code, 1)
         self.assertIn("no such file", err)
         self.assertFalse(layout.exists())
 
     def test_set_header_rewrites_layout_file(self) -> None:
-        layout = Path(self.dir.name) / "main-herdr-max.json"
+        layout = Path(self.dir.name) / "main-terminal-max.json"
         layout.write_text('{"content": {"tab": "active", "pane": {}}}')
-        self.assertEqual(run_cli("set-header", str(layout), "herdr-max-accept")[0], 0)
-        self.assertEqual(json.loads(layout.read_text())["content"]["pane"]["header"]["content"], {"mod": "herdr-max-accept"})
+        self.assertEqual(run_cli("set-header", str(layout), "terminal-max-accept")[0], 0)
+        self.assertEqual(json.loads(layout.read_text())["content"]["pane"]["header"]["content"], {"mod": "terminal-max-accept"})
+
     def test_add_link_handler_rewrites_layout_file_once(self) -> None:
-        layout = Path(self.dir.name) / "main-herdr-max.json"
+        layout = Path(self.dir.name) / "main-terminal-max.json"
         layout.write_text('{"content": {"tab": "active"}}')
-        self.assertEqual(run_cli("add-link-handler", str(layout), "herdr-max-nvim")[0], 0)
-        self.assertEqual(json.loads(layout.read_text())["link_handlers"], ["herdr-max-nvim"])
+        self.assertEqual(run_cli("add-link-handler", str(layout), "terminal-max-nvim")[0], 0)
+        self.assertEqual(json.loads(layout.read_text())["link_handlers"], ["terminal-max-nvim"])
         after_first = layout.read_bytes()
-        self.assertEqual(run_cli("add-link-handler", str(layout), "herdr-max-nvim")[0], 0)
+        self.assertEqual(run_cli("add-link-handler", str(layout), "terminal-max-nvim")[0], 0)
         self.assertEqual(layout.read_bytes(), after_first)
 
     def test_add_link_handler_missing_layout_fails_and_is_not_created(self) -> None:
-        layout = Path(self.dir.name) / "main-herdr-max.json"
-        code, _, err = run_cli("add-link-handler", str(layout), "herdr-max-nvim")
+        layout = Path(self.dir.name) / "main-terminal-max.json"
+        code, _, err = run_cli("add-link-handler", str(layout), "terminal-max-nvim")
         self.assertEqual(code, 1)
         self.assertIn("no such file", err)
         self.assertFalse(layout.exists())
 
 
     def test_set_file_links_option_rewrites_layout_file_once(self) -> None:
-        layout = Path(self.dir.name) / "main-herdr-max.json"
+        layout = Path(self.dir.name) / "main-terminal-max.json"
         layout.write_text('{"content": {"tab": "active"}}')
         self.assertEqual(run_cli("set-file-links-option", str(layout))[0], 0)
         self.assertEqual(json.loads(layout.read_text())["options"]["file_links"], config.FILE_LINKS_OPTION)
@@ -422,6 +424,75 @@ class TerminalAddressesTest(unittest.TestCase):
             self.assertEqual(code, 1, stdin)
             self.assertEqual(out, "", stdin)
             self.assertTrue(err, stdin)
+
+
+class LegacyTest(unittest.TestCase):
+    def test_remove_legacy_keys_keeps_everything_else(self) -> None:
+        keys = {"global": {
+            "ctrl-a y": "accept-header.toggle",
+            "ctrl-a i": "mod.open:ids",
+            "ctrl-a c": "mod.open:claude-launcher",
+            "ctrl-a t": "tab.new",
+        }}
+        self.assertEqual(sorted(config.remove_legacy_keys(keys)), ["ctrl-a c", "ctrl-a i", "ctrl-a y"])
+        self.assertEqual(keys, {"global": {"ctrl-a t": "tab.new"}})
+
+    def test_remove_legacy_keys_unbinds_tmux_prefix_everywhere(self) -> None:
+        keys = {
+            "global": {"ctrl-a": "mod.open:tmux-prefix", "cmd-t": "tab.new"},
+            "terminal": {"ctrl-a": "mod.open:tmux-prefix", "cmd-c": "terminal.copy"},
+            "mod:tmux-prefix": {"ctrl-a": "tmux-prefix.send-prefix"},
+        }
+        self.assertEqual(
+            sorted(config.remove_legacy_keys(keys)),
+            ["ctrl-a", "mod:tmux-prefix: ctrl-a", "terminal: ctrl-a"],
+        )
+        self.assertEqual(keys, {"global": {"cmd-t": "tab.new"}, "terminal": {"cmd-c": "terminal.copy"}})
+
+    def test_add_keys_replaces_herdr_max_bindings(self) -> None:
+        keys = {
+            "global": {"ctrl-a": "mod.open:herdr-max-prefix", "ctrl-a y": "herdr-max-accept.toggle", "ctrl-a r": "mod.open:herdr-max-claude-restore"},
+            "terminal": {"ctrl-a": "mod.open:herdr-max-prefix"},
+            "mod:herdr-max-prefix": {"ctrl-a": "herdr-max-prefix.send-prefix"},
+        }
+        self.assertEqual(config.add_keys(keys), [])
+        self.assertEqual(keys["global"]["ctrl-a"], "mod.open:terminal-max-prefix")
+        self.assertEqual(keys["global"]["ctrl-a y"], "terminal-max-accept.toggle")
+        self.assertEqual(keys["global"]["ctrl-a r"], "mod.open:terminal-max-claude-restore")
+        self.assertEqual(keys["terminal"]["ctrl-a"], "mod.open:terminal-max-prefix")
+
+    def test_remove_legacy_keys_drops_herdr_max_section(self) -> None:
+        keys = {
+            "global": {"ctrl-a i": "mod.open:herdr-max-ids", "ctrl-a shift-y": "herdr-max-accept.disarm-all", "cmd-t": "tab.new"},
+            "mod:herdr-max-prefix": {"ctrl-a": "herdr-max-prefix.send-prefix"},
+        }
+        self.assertEqual(
+            sorted(config.remove_legacy_keys(keys)),
+            ["ctrl-a i", "ctrl-a shift-y", "mod:herdr-max-prefix: ctrl-a"],
+        )
+        self.assertEqual(keys, {"global": {"cmd-t": "tab.new"}})
+
+    def test_remove_link_handler(self) -> None:
+        layout = {"link_handlers": ["herdr-max-nvim", "my-browser"]}
+        self.assertTrue(config.remove_link_handler(layout, "herdr-max-nvim"))
+        self.assertEqual(layout["link_handlers"], ["my-browser"])
+        self.assertFalse(config.remove_link_handler(layout, "herdr-max-nvim"))
+        self.assertFalse(config.remove_link_handler({}, "herdr-max-nvim"))
+
+    def test_cli_remove_link_handler(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            layout = Path(tmp) / "main-terminal-max.json"
+            layout.write_text(json.dumps({"link_handlers": ["herdr-max-nvim", "terminal-max-nvim"]}))
+            self.assertEqual(run_cli("remove-link-handler", str(layout), "herdr-max-nvim"), (0, "", ""))
+            self.assertEqual(json.loads(layout.read_text())["link_handlers"], ["terminal-max-nvim"])
+            self.assertEqual(run_cli("remove-link-handler", str(layout), "herdr-max-nvim"), (0, "", ""))
+
+    def test_cli_remove_legacy_keys(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            keys = Path(tmp) / "keys.json"
+            keys.write_text(json.dumps({"global": {"ctrl-a u": "accept-header.toggle-permissions"}}))
+            self.assertEqual(run_cli("remove-legacy-keys", str(keys))[0], 0)
+            self.assertEqual(json.loads(keys.read_text()), {"global": {}})
 
 
 if __name__ == "__main__":

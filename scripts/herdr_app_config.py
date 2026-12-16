@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""Edit herdr-app config files for the herdr-max mods.
+"""Edit herdr-app config files for the terminal-max mods.
 
 usage:
   herdr_app_config.py check-keys <keys.json>    exit 1 when keys.json is unreadable or a key is taken
   herdr_app_config.py add-keys <keys.json>      bind ctrl-a (prefix popup) and ctrl-a y / u / shift-y / i / c / r
-                                                (refuses conflicts; a tmux-prefix binding is not one)
+                                                (refuses conflicts; a legacy binding is not one)
   herdr_app_config.py remove-keys <keys.json>   unbind them (only if still ours)
+  herdr_app_config.py remove-legacy-keys <keys.json>   unbind keys of herdr-accept-tool / herdr-ids /
+                                                claude-launcher / the tmux-prefix mod / herdr-max-*
   herdr_app_config.py set-header <layout.json> <mod>   frame panes with <mod> as header
   herdr_app_config.py add-link-handler <layout.json> <mod>   let <mod> take Ctrl/Cmd-clicked links (kept in place if listed)
+  herdr_app_config.py remove-link-handler <layout.json> <mod>   drop <mod> from link_handlers (a renamed mod)
   herdr_app_config.py set-file-links-option <layout.json>   declare Settings > Look "Open file links in" (Neovim / System default / Ask)
   herdr_app_config.py refresh-layout <layout.json> <main.json> <app-version> <backup-dir>
                                                 replace a clone of an older main with the shipped main (old copy kept in backup-dir)
@@ -15,7 +18,7 @@ usage:
   herdr_app_config.py status-errors             print "errors" from that JSON; exit 1 when any
   herdr_app_config.py terminal-addresses        print each "address" from `hc ls --json` on stdin
 
-keys.json is copied once to keys.json.herdr-max-backup before the first write.
+keys.json is copied once to keys.json.terminal-max-backup before the first write.
 Missing files are an error: nothing is created.
 """
 
@@ -30,24 +33,34 @@ import sys
 from pathlib import Path
 from typing import Dict, List, Tuple
 
-PREFIX_MOD = "herdr-max-prefix"
+PREFIX_MOD = "terminal-max-prefix"
 OPEN_PREFIX = "mod.open:" + PREFIX_MOD
 # keys.json section -> {key: command}. "mod:<name>" applies while that mod has focus.
 KEYS: Dict[str, Dict[str, str]] = {
     "global": {
         "ctrl-a": OPEN_PREFIX,
-        "ctrl-a y": "herdr-max-accept.toggle",
-        "ctrl-a u": "herdr-max-accept.toggle-permissions",
-        "ctrl-a shift-y": "herdr-max-accept.disarm-all",
-        "ctrl-a i": "mod.open:herdr-max-ids",
-        "ctrl-a c": "mod.open:herdr-max-claude",
-        "ctrl-a r": "mod.open:herdr-max-claude-restore",
+        "ctrl-a y": "terminal-max-accept.toggle",
+        "ctrl-a u": "terminal-max-accept.toggle-permissions",
+        "ctrl-a shift-y": "terminal-max-accept.disarm-all",
+        "ctrl-a i": "mod.open:terminal-max-ids",
+        "ctrl-a c": "mod.open:terminal-max-claude",
+        "ctrl-a r": "mod.open:terminal-max-claude-restore",
     },
     "terminal": {"ctrl-a": OPEN_PREFIX},
     "mod:" + PREFIX_MOD: {"ctrl-a": PREFIX_MOD + ".send-prefix"},
 }
-# Bindings of the personal tmux-prefix mod that herdr-max-prefix replaces.
-LEGACY_COMMANDS = {"mod.open:tmux-prefix", "tmux-prefix.send-prefix"}
+LEGACY_COMMANDS = {
+    "accept-header.toggle",
+    "accept-header.toggle-permissions",
+    "accept-header.disarm-all",
+    "mod.open:ids",
+    "mod.open:claude-launcher",
+    "mod.open:tmux-prefix",
+    "tmux-prefix.send-prefix",
+    # Before the rename to terminal-max, the mods were called herdr-max-*.
+    *(command.replace("terminal-max-", "herdr-max-") for bound in KEYS.values() for command in bound.values()),
+}
+LEGACY_SECTIONS = {"mod:tmux-prefix", "mod:herdr-max-prefix"}
 FILE_LINKS_KEY = "file_links"
 FILE_LINKS_OPTION = {
     "kind": "choice",
@@ -100,6 +113,20 @@ def remove_keys(keys: dict) -> None:
             del keys[section]
 
 
+def remove_legacy_keys(keys: dict) -> List[str]:
+    removed = []
+    for section in list(keys):
+        bound = keys[section]
+        if not isinstance(bound, dict):
+            continue
+        for key in [key for key, command in bound.items() if command in LEGACY_COMMANDS]:
+            del bound[key]
+            removed.append(_label(section, key))
+        if section in LEGACY_SECTIONS and not bound:
+            del keys[section]
+    return removed
+
+
 def set_header(node, mod: str) -> bool:
     """Point every `"tab": "active"` block's pane header at `mod`. True when one was found."""
     found = False
@@ -125,6 +152,15 @@ def add_link_handler(layout: dict, mod: str) -> bool:
     if mod in handlers:
         return False
     handlers.append(mod)
+    return True
+
+
+def remove_link_handler(layout: dict, mod: str) -> bool:
+    """Drop `mod` from the layout's root `link_handlers`. False when it is not listed."""
+    handlers = layout.get("link_handlers")
+    if not isinstance(handlers, list) or mod not in handlers:
+        return False
+    handlers.remove(mod)
     return True
 
 
@@ -191,7 +227,7 @@ def _save(path: Path, data: dict) -> None:
 def _save_keys(path: Path, before: dict, after: dict) -> None:
     if after == before:
         return
-    backup = path.with_name(path.name + ".herdr-max-backup")
+    backup = path.with_name(path.name + ".terminal-max-backup")
     if not backup.exists():
         shutil.copy2(path, backup)
     _save(path, after)
@@ -229,6 +265,15 @@ def _edit_keys(command: str, path: Path) -> int:
     return 0
 
 
+def _remove_legacy_keys(path: Path) -> int:
+    before = _load(path)
+    keys = json.loads(json.dumps(before))
+    for key in remove_legacy_keys(keys):
+        print("unbound legacy %s" % key)
+    _save_keys(path, before, keys)
+    return 0
+
+
 def _set_header(path: Path, mod: str) -> int:
     layout = _load(path)
     if not set_header(layout, mod):
@@ -241,6 +286,13 @@ def _set_header(path: Path, mod: str) -> int:
 def _add_link_handler(path: Path, mod: str) -> int:
     layout = _load(path)
     if add_link_handler(layout, mod):
+        _save(path, layout)
+    return 0
+
+
+def _remove_link_handler(path: Path, mod: str) -> int:
+    layout = _load(path)
+    if remove_link_handler(layout, mod):
         _save(path, layout)
     return 0
 
@@ -309,10 +361,14 @@ def main(argv: List[str]) -> int:
             return _check_keys(Path(argv[1]))
         if len(argv) == 2 and argv[0] in ("add-keys", "remove-keys"):
             return _edit_keys(argv[0], Path(argv[1]))
+        if len(argv) == 2 and argv[0] == "remove-legacy-keys":
+            return _remove_legacy_keys(Path(argv[1]))
         if len(argv) == 3 and argv[0] == "set-header":
             return _set_header(Path(argv[1]), argv[2])
         if len(argv) == 3 and argv[0] == "add-link-handler":
             return _add_link_handler(Path(argv[1]), argv[2])
+        if len(argv) == 3 and argv[0] == "remove-link-handler":
+            return _remove_link_handler(Path(argv[1]), argv[2])
         if len(argv) == 2 and argv[0] == "set-file-links-option":
             return _set_file_links_option(Path(argv[1]))
         if len(argv) == 5 and argv[0] == "refresh-layout":

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allLine, goCommands, idRows } from "../../herdr-app/herdr-max-ids/rows.js";
+import { allLine, goCommands, idRows } from "../../herdr-app/terminal-max-ids/rows.js";
 
 const SPACES = [{ id: "sp1", name: "work", tabs: [{ id: "tb1", name: "api" }] }];
 const CLAUDE = {

@@ -1,0 +1,9 @@
+{
+  "place": "none",
+  "title": "Pane header (auto-accept)",
+  "palette": [
+    { "title": "Auto-accept: toggle this pane (all dialogs)", "group": "Terminal Max", "command": "terminal-max-accept.toggle", "words": "accept arm disarm yolo" },
+    { "title": "Auto-accept: toggle this pane (permissions only)", "group": "Terminal Max", "command": "terminal-max-accept.toggle-permissions", "words": "accept arm disarm permissions" },
+    { "title": "Auto-accept: off everywhere", "group": "Terminal Max", "command": "terminal-max-accept.disarm-all", "words": "accept disarm all off" }
+  ]
+}

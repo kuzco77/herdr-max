@@ -1,6 +1,6 @@
 """Armed-pane state shared by the plugin actions and the supervisor.
 
-State lives in one JSON file under ~/.local/state/herdr-max/accept (override
+State lives in one JSON file under ~/.local/state/terminal-max/accept (override
 with HERDR_ACCEPT_STATE_DIR). Both writers use atomic replace and re-read the
 file before a partial update, so an action arming a pane cannot be lost by a
 supervisor cycle dropping another one at the same time.
@@ -21,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from herdr_accept_tool import MODE_ALL, MODE_PERMISSIONS  # noqa: E402
 
 STATE_DIR = Path(
-    os.environ.get("HERDR_ACCEPT_STATE_DIR") or "~/.local/state/herdr-max/accept"
+    os.environ.get("HERDR_ACCEPT_STATE_DIR") or "~/.local/state/terminal-max/accept"
 ).expanduser()
 STATE_FILE = STATE_DIR / "armed.json"
 HEARTBEAT_FILE = STATE_DIR / "supervisor.heartbeat"

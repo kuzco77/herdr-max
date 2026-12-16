@@ -1,4 +1,4 @@
-# herdr-plugin.toml — manifest for herdr-max.
+# herdr-plugin.toml — manifest for terminal-max.
 #
 # One plugin, three tools. Actions are prefixed by tool.
 #
@@ -14,11 +14,11 @@
 #           and marking the pane label with ⚡ (answer everything) or 🔐 (answer
 #           permission prompts only, leave questions). Answering is done by
 #           accept/scripts/supervisor.py, which runs outside herdr (launchd) so it
-#           survives herdr restarts and reboots. The CLI `herdr-max-accept
+#           survives herdr restarts and reboots. The CLI `terminal-max-accept
 #           <pane-id>` keeps working independently of the plugin.
 
-id = "herdr-max"
-name = "Herdr Max"
+id = "terminal-max"
+name = "Terminal Max"
 version = "0.1.0"
 min_herdr_version = "0.9.0"
 description = "Claude launcher popup, pane/tab/agent id picker with border labels, and auto-accept for Claude Code / Antigravity prompts."

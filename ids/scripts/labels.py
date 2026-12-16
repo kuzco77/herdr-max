@@ -17,7 +17,7 @@ import sys
 import time
 
 HERDR = os.environ.get("HERDR_BIN_PATH") or "herdr"
-STATE_DIR = os.environ.get("HERDR_PLUGIN_STATE_DIR") or os.path.expanduser("~/.local/state/herdr-max/ids")
+STATE_DIR = os.environ.get("HERDR_PLUGIN_STATE_DIR") or os.path.expanduser("~/.local/state/terminal-max/ids")
 STATE_FILE = os.path.join(STATE_DIR, "labels.json")
 LOCK_DIR = os.path.join(STATE_DIR, "labels.lock")
 DIRTY_FILE = os.path.join(STATE_DIR, "labels.dirty")
