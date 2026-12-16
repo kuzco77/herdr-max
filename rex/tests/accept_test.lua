@@ -34,3 +34,15 @@ t.test("a failed run reports its error, not its last success line", function()
   t.eq(accept.message({ ok = false, stdout = "auto-accept off: rex:b\n", stderr = "still armed: t7 (busy)\n" }), "still armed: t7 (busy)")
   t.eq(accept.message({ ok = false, stdout = "only out\n", stderr = "" }), "only out")
 end)
+
+t.test("a pane on another host is armed by that host's own action", function()
+  local ctx = { server = "Macbook", session_id = "session:s", block_id = "block:b", origin = "key" }
+  t.eq(accept.forward("terminal_max_accept_permissions", ctx), {
+    action = "terminal_max_accept_permissions", session_id = "session:s", block_id = "block:b", origin = "key",
+  })
+end)
+
+t.test("off-all is forwarded without a block", function()
+  local ctx = { server = "Macbook", session_id = "session:s", block_id = "block:b" }
+  t.eq(accept.forward("terminal_max_accept_off_all", ctx), { action = "terminal_max_accept_off_all", session_id = "session:s" })
+end)

@@ -361,9 +361,30 @@ class StatuslineInstallTest(unittest.TestCase):
         self.assertTrue(changed)
         text = self.path.read_text()
         self.assertEqual(text, self.SETTINGS.replace(
-            '"npx -y ccstatusline@latest"', json.dumps("/bin/tm statusline --wrap 'npx -y ccstatusline@latest'")))
+            '"npx -y ccstatusline@latest"',
+            json.dumps("/bin/tm statusline --wrap 'npx -y ccstatusline@latest'") + ',\n    "refreshInterval": %d' % cli.STATUSLINE_REFRESH))
         self.assertEqual((self.path.parent / "settings.json.terminal-max-backup").read_text(), self.SETTINGS)
         self.assertEqual(cli.install_statusline(self.path, "/bin/tm", wrap=True)[0], False)
+
+    def test_wrap_adds_a_refresh_interval(self) -> None:
+        # Arming happens outside Claude; without an interval the marker waits for Claude's next event.
+        self.path.write_text(self.SETTINGS)
+        cli.install_statusline(self.path, "/bin/tm", wrap=True)
+        line = json.loads(self.path.read_text())["statusLine"]
+        self.assertEqual(line["refreshInterval"], cli.STATUSLINE_REFRESH)
+        self.assertEqual(line["padding"], 0)
+
+    def test_existing_refresh_interval_is_kept(self) -> None:
+        self.path.write_text(self.SETTINGS.replace('"padding": 0', '"padding": 0,\n    "refreshInterval": 10'))
+        cli.install_statusline(self.path, "/bin/tm", wrap=True)
+        self.assertEqual(json.loads(self.path.read_text())["statusLine"]["refreshInterval"], 10)
+
+    def test_already_wrapped_gets_the_missing_interval(self) -> None:
+        self.path.write_text(self.SETTINGS.replace('"npx -y ccstatusline@latest"', '"/bin/tm statusline --wrap x"'))
+        changed, _ = cli.install_statusline(self.path, "/bin/tm", wrap=False)
+        self.assertTrue(changed)
+        line = json.loads(self.path.read_text())["statusLine"]
+        self.assertEqual((line["command"], line["refreshInterval"]), ("/bin/tm statusline --wrap x", cli.STATUSLINE_REFRESH))
 
     def test_no_status_line_gets_ours(self) -> None:
         self.path.write_text('{\n  "theme": "dark"\n}\n')
@@ -371,7 +392,7 @@ class StatuslineInstallTest(unittest.TestCase):
         self.assertTrue(changed)
         data = json.loads(self.path.read_text())
         self.assertEqual(data["theme"], "dark")
-        self.assertEqual(data["statusLine"], {"type": "command", "command": "/bin/tm statusline", "padding": 0})
+        self.assertEqual(data["statusLine"], {"type": "command", "command": "/bin/tm statusline", "padding": 0, "refreshInterval": cli.STATUSLINE_REFRESH})
 
     def test_missing_file_is_created(self) -> None:
         changed, _ = cli.install_statusline(self.path, "/bin/tm", wrap=False)

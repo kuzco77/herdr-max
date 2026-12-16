@@ -264,16 +264,37 @@ local function run_accept(command, block)
   return { message = accept.message(r) }
 end
 
+-- A pane in a session on another host: that host's Rex server runs its own action.
+local function on_host(ctx, name)
+  local remote = rex.server(ctx.server)
+  local result, err = remote.call("client.action", accept.forward(name, ctx))
+  if result == nil then
+    error("auto-accept on " .. ctx.server .. ": " .. tostring(err), 0)
+  end
+  return result
+end
+
 function actions.terminal_max_accept(ctx)
+  if ctx.server then
+    return on_host(ctx, "terminal_max_accept")
+  end
   return run_accept("accept", ctx.block_id)
 end
 
 function actions.terminal_max_accept_permissions(ctx)
+  if ctx.server then
+    return on_host(ctx, "terminal_max_accept_permissions")
+  end
   return run_accept("permissions", ctx.block_id)
 end
 
-function actions.terminal_max_accept_off_all()
-  return run_accept("off-all")
+-- Off on this machine, and on the host of the session it was pressed in.
+function actions.terminal_max_accept_off_all(ctx)
+  local result = run_accept("off-all")
+  if ctx.server then
+    on_host(ctx, "terminal_max_accept_off_all")
+  end
+  return result
 end
 
 -- ctrl+a ? ----------------------------------------------------------------------

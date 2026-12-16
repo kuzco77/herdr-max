@@ -609,6 +609,9 @@ def statusline_command(program: str, current: Optional[str]) -> Optional[str]:
 
 
 SETTINGS_BACKUP_SUFFIX = ".terminal-max-backup"
+# Seconds between status line runs. Arming happens outside Claude Code, so without an
+# interval the marker would wait for Claude's next event.
+STATUSLINE_REFRESH = 5
 
 
 def install_statusline(path: Path, program: str, wrap: bool) -> Tuple[bool, str]:
@@ -624,18 +627,26 @@ def install_statusline(path: Path, program: str, wrap: bool) -> Tuple[bool, str]
     line = data.get("statusLine") if isinstance(data, dict) else None
     current = line.get("command") if isinstance(line, dict) else None
     command = statusline_command(program, current)
-    if command is None:
+    has_interval = isinstance(line, dict) and "refreshInterval" in line
+    if command is None and has_interval:
         return False, "Claude Code's status line already shows the auto-accept marker"
-    if current and not wrap:
+    if command is not None and current and not wrap:
         return False, "Claude Code already has a status line; run `terminal-max statusline-install --wrap` to add the marker in front of it"
     if current:
-        block = re.search(r'"statusLine"\s*:\s*\{[^{}]*?"command"\s*:\s*(%s)' % re.escape(json.dumps(current)), text)
+        new_command = json.dumps(command or current)
+        block = re.search(r'"statusLine"\s*:\s*\{[^{}]*?("command"\s*:\s*)(%s)' % re.escape(json.dumps(current)), text)
         if not block:
-            return False, "could not find the statusLine command in %s; not changed. Set it to: %s" % (path, command)
-        updated = text[:block.start(1)] + json.dumps(command) + text[block.end(1):]
+            return False, "could not find the statusLine command in %s; not changed. Set it to: %s" % (path, command or current)
+        tail = ""
+        if not has_interval:
+            line_start = text.rfind("\n", 0, block.start(1)) + 1
+            indent = text[line_start:block.start(1)]
+            tail = ",%s\"refreshInterval\": %d" % ("\n" + indent if not indent.strip() else " ", STATUSLINE_REFRESH)
+        updated = text[:block.start(2)] + new_command + tail + text[block.end(2):]
+        command = command or current
     else:
         data = data if isinstance(data, dict) else {}
-        data["statusLine"] = {"type": "command", "command": command, "padding": 0}
+        data["statusLine"] = {"type": "command", "command": command, "padding": 0, "refreshInterval": STATUSLINE_REFRESH}
         updated = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
     backup = path.with_name(path.name + SETTINGS_BACKUP_SUFFIX)
     if path.exists() and not backup.exists():
