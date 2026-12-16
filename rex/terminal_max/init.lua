@@ -7,6 +7,7 @@ local claude = require("terminal_max.claude")
 local ids = require("terminal_max.ids")
 local links = require("terminal_max.links")
 local prefix = require("terminal_max.prefix")
+local restore = require("terminal_max.restore")
 local worktree = require("terminal_max.worktree")
 
 local TERMINAL = "com.superlogical.terminal"
@@ -297,6 +298,88 @@ function actions.terminal_max_accept_off_all(ctx)
   return result
 end
 
+-- ctrl+a r ----------------------------------------------------------------------
+
+-- Every window of every session on this server, with each terminal's program.
+local function all_windows()
+  local windows = {}
+  local listing = must(rex.call("session.list", {}))
+  for _, session in ipairs(listing.sessions or {}) do
+    local view = rex.session.view({ session_id = session.session_id })
+    for _, window in ipairs((view and view.windows) or {}) do
+      local entry = { session_id = session.session_id, window_id = window.window_id, label = window.label, blocks = {} }
+      for _, layer in ipairs(window.layers or {}) do
+        for _, block in ipairs(layer.blocks or {}) do
+          if block.creator_name == TERMINAL then
+            -- rex.block is not callable in Rex 1.0.1; the session is passed for blocks of
+            -- other sessions.
+            local process = rex.block.call(TERMINAL, "process", { block_id = block.block_id, session_id = session.session_id })
+            local fg = process and process.foreground or {}
+            entry.blocks[#entry.blocks + 1] = { block_id = block.block_id, argv0 = fg.argv0 or fg.name }
+          end
+        end
+      end
+      windows[#windows + 1] = entry
+    end
+  end
+  return windows
+end
+
+local function window_of(windows, block_id)
+  for _, window in ipairs(windows) do
+    for _, block in ipairs(window.blocks) do
+      if block.block_id == block_id then
+        return window.window_id
+      end
+    end
+  end
+  return nil
+end
+
+function actions.terminal_max_restore(ctx)
+  if ctx.server then
+    return on_host(ctx, "terminal_max_restore")
+  end
+  local windows = all_windows()
+  local current = window_of(windows, ctx.block_id)
+  local candidates = restore.candidates(windows, current)
+  local names = {}
+  for i, c in ipairs(candidates) do
+    names[i] = c.name
+  end
+  if #names == 0 then
+    error("Restore: no named tab with a shell and no Claude running", 0)
+  end
+  local r, err = rex.exec(restore.sessions_argv(DIR, names), { timeout = 25 })
+  if r == nil or not r.ok then
+    error("Restore: could not read Claude sessions: " .. tostring(err or (r and r.stderr)), 0)
+  end
+  local rows = restore.restorable(candidates, must(rex.json.decode(r.stdout)))
+  if #rows == 0 then
+    error("Restore: no tab is named like a Claude session", 0)
+  end
+  local chosen = rex.ui.pick({
+    title = "Restore Claude sessions", placeholder = "filter tabs", multiple = true, confirm = "Restore",
+    items = restore.items(rows, current),
+  })
+  if chosen == nil then
+    return
+  end
+  local wanted, restored = {}, {}
+  for _, id in ipairs(chosen) do
+    wanted[id] = true
+  end
+  for _, row in ipairs(rows) do
+    if wanted[row.window_id] then
+      must(rex.block.call(TERMINAL, "write", {
+        block_id = row.block_id, session_id = row.session_id, data = restore.resume_command(row) .. "\r",
+      }))
+      restored[#restored + 1] = row.name
+    end
+  end
+  return { restored = restored }
+end
+
 -- ctrl+a ? ----------------------------------------------------------------------
 
 local bindings = prefix.load()
@@ -322,6 +405,7 @@ local TITLES = {
   terminal_max_links = { "Open File from Pane in Neovim…", "Open a path shown in this pane in the session's Neovim" },
   terminal_max_worktree = { "New Git Worktree…", "Add a worktree for a branch and open it in a new window" },
   terminal_max_help = { "Ctrl+A Keys…", "List the ctrl+a keys and run one" },
+  terminal_max_restore = { "Restore Claude Sessions…", "Resume Claude in tabs named like a Claude session whose Claude is gone" },
   terminal_max_accept = { "Auto-Accept: Toggle This Pane ⚡", "Answer every dialog in this pane (the terminal-max supervisor answers)" },
   terminal_max_accept_permissions = { "Auto-Accept: Toggle Permissions Only 🔐", "Answer permission prompts in this pane, leave questions" },
   terminal_max_accept_off_all = { "Auto-Accept: Off Everywhere", "Disarm every Rex pane and Herdr terminal" },

@@ -21,6 +21,10 @@ t.test("auto-accept keys are bound like the Herdr menu", function()
   t.eq(prefix.find(list, "ctrl+a>shift+y").action, "terminal_max_accept_off_all")
 end)
 
+t.test("ctrl+a r restores Claude sessions", function()
+  t.eq(prefix.find(prefix.load(), "ctrl+a>r").action, "terminal_max_restore")
+end)
+
 t.test("display_key reads like the Herdr prefix menu", function()
   t.eq(prefix.display_key("ctrl+a>t"), "t")
   t.eq(prefix.display_key("ctrl+a>shift+t"), "T")

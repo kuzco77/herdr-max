@@ -32,6 +32,7 @@
   {"key": "ctrl+a>s", "title": "Settings", "action": "client.settings"},
   {"key": "ctrl+a>b", "title": "Toggle sidebar", "action": "client.sidebar.toggle"},
   {"key": "ctrl+a>c", "title": "New Claude tab (name + account)", "action": "terminal_max_claude"},
+  {"key": "ctrl+a>r", "title": "Restore Claude sessions in their tabs", "action": "terminal_max_restore"},
   {"key": "ctrl+a>i", "title": "Ids of this pane", "action": "terminal_max_ids"},
   {"key": "ctrl+a>y", "title": "Auto-accept: toggle this pane, every dialog ⚡", "action": "terminal_max_accept"},
   {"key": "ctrl+a>u", "title": "Auto-accept: toggle this pane, permissions only 🔐", "action": "terminal_max_accept_permissions"},
