@@ -361,10 +361,11 @@ changes in Claude Code or Antigravity may need the regexes in
 [Rex](https://www.superlogical.com/rex) runs no Herdr mods; its extension point is Lua in
 `~/.config/rex/init.lua`. `./setup` links `~/.config/rex/terminal_max` to
 `rex/terminal_max/` in this checkout, adds one marked block that runs
-`require("terminal_max")`, and runs `rex config reload`. It asks the running server for
-its keymap first and changes nothing when one of the keys below is bound to something
-else. `init.lua` is copied once to `init.lua.terminal-max-backup`. `./setup uninstall`
-removes the block and the link.
+`pcall(require, "terminal_max")` (a moved checkout leaves only these keys out), and runs
+`rex config reload`. It works on the config file the running server reports loading,
+asks the server for its keymap first, and on the first install changes nothing when one
+of the keys below is bound to something else. `init.lua` is copied once to
+`init.lua.terminal-max-backup`. `./setup uninstall` removes the block and the link.
 
 The keys follow the Herdr prefix menu (`rex/terminal_max/bindings.json`):
 
@@ -390,7 +391,7 @@ The keys follow the Herdr prefix menu (`rex/terminal_max/bindings.json`):
 `o` reads the screen and 200 lines above it. Not ported yet: auto-accept, Claude
 restore and the pane header (the plan for those is `docs/plans/rex-port-batch-2.md`);
 Cmd-click on a file link opens it in the system app, since Rex sends no click event.
-`o` does not support sessions on another host yet, and `i` copies with `pbcopy` on the
+`o` and `G` do not support sessions on another host yet, and `i` copies with `pbcopy` on the
 machine whose Rex config runs the action.
 
 ## Tests
