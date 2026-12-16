@@ -96,3 +96,40 @@ t.test("FIND_SOCKET is the Herdr mod's script", function()
   local body = js:match("FIND_SOCKET = `(.-)`;")
   t.eq(links.FIND_SOCKET, (body:gsub("\\%$", "$")))
 end)
+
+t.test("nvim_program uses the running Neovim's own path", function()
+  t.eq(links.nvim_program({ foreground = { name = "nvim", path = "/opt/homebrew/Cellar/neovim/0.12.3/bin/nvim" } }),
+    "/opt/homebrew/Cellar/neovim/0.12.3/bin/nvim")
+  t.eq(links.nvim_program({ foreground = { name = "nvim" } }), "nvim")
+end)
+
+t.test("read_tail reads only the end of a long scrollback", function()
+  local whole = {}
+  for i = 1, 1000 do
+    whole[i] = "line " .. i
+  end
+  local text = table.concat(whole, "\n")
+  local calls = {}
+  local function call(method, args)
+    calls[#calls + 1] = method .. "@" .. tostring(args.offset)
+    if method == "format" then
+      return { content = text:sub(1, args.max_bytes), id = 7, total = #text }
+    end
+    t.eq(args.id, 7)
+    local part = text:sub(args.offset + 1, args.offset + 100)
+    return { data = part, id = 7, total = #text, eof = args.offset + #part >= #text }
+  end
+  local tail = links.read_tail(call, 300, 50)
+  t.ok(#tail <= 300, "at most the wanted bytes")
+  t.ok(tail:find("line 1000$"), "ends with the last line")
+  t.ok(tail:match("^line %d+\n"), "starts at a whole line")
+  t.eq(calls[2], "blob_read@" .. (#text - 300))
+end)
+
+t.test("read_tail returns a short scrollback whole", function()
+  local function call(method)
+    t.eq(method, "format")
+    return { content = "a\nb", total = 3 }
+  end
+  t.eq(links.read_tail(call, 300, 50), "a\nb")
+end)

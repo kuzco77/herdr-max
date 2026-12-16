@@ -36,6 +36,8 @@ old_label="dev.kuzco77.herdr-max-supervisor"
 tui_config="$HOME/.config/herdr/config.toml"
 tui_plugin_state="$HOME/.local/state/herdr/plugins"
 app_home="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
+# Rex's config file as this shell would guess it; the running server's own answer
+# (rex_config_path) wins, since REX_CONFIG / XDG_CONFIG_HOME are read by the server.
 rex_init="${REX_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/rex/init.lua}"
 remote_dir='$HOME/.local/share/terminal-max'
 legacy_plugins=(herdr-ids herdr-accept-tool herdr-claude-launcher herdr-max)
@@ -181,6 +183,7 @@ for p in json.load(sys.stdin)["result"]["plugins"]:
 
 # Never starts a Rex server: setup only changes the config of one that is running.
 rex_server_up() { command -v rex >/dev/null && rex keymap --json --autostart=false >/dev/null 2>&1; }
+rex_config_path() { python3 "$repo/scripts/rex_config.py" path "$rex_init"; }
 
 install_rex() {
   if ! command -v rex >/dev/null; then
@@ -191,19 +194,20 @@ install_rex() {
     skip "Rex server not running; skipped its keys (open Rex and re-run ./setup)"
     return 0
   fi
-  local output
-  if ! output="$(python3 "$repo/scripts/rex_config.py" install "$rex_init" "$repo/rex/terminal_max" 2>&1)"; then
+  local output init
+  init="$(rex_config_path)"
+  if ! output="$(python3 "$repo/scripts/rex_config.py" install "$init" "$repo/rex/terminal_max" 2>&1)"; then
     warn "Rex keys not installed:"
     printf '%s\n' "$output" | sed 's/^/    /' >&2
     return 0
   fi
   [ -z "$output" ] || printf '%s\n' "$output" | sed 's/^/    /'
   if ! output="$(rex config reload 2>&1)"; then
-    warn "rex config reload reported errors in $rex_init:"
+    warn "rex config reload reported errors in $init:"
     printf '%s\n' "$output" | grep -iE 'error|warn' | sed 's/^/    /' >&2
     return 0
   fi
-  ok "Rex: ctrl+a keys and Terminal Max actions loaded from $rex_init"
+  ok "Rex: ctrl+a keys and Terminal Max actions loaded from $init"
 }
 
 install_tui() {
@@ -384,7 +388,8 @@ status_local() {
     printf '  tui plugin   herdr not running\n'
   fi
   if command -v rex >/dev/null; then
-    printf '  rex          %s\n' "$(python3 "$repo/scripts/rex_config.py" installed "$rex_init" && echo "loaded from $rex_init" || echo "not installed")"
+    root="$(rex_config_path)"
+    printf '  rex          %s\n' "$(python3 "$repo/scripts/rex_config.py" installed "$root" && echo "loaded from $root" || echo "not installed")"
   fi
   if [ -d "$app_home/mods" ]; then
     printf '  app mods     %s\n' "$(cd "$app_home/mods" && ls -d terminal-max-* 2>/dev/null | tr '\n' ' ' | grep . || echo "none")"
@@ -419,12 +424,14 @@ uninstall() {
     herdr plugin unlink terminal-max >/dev/null
     ok "unlinked TUI plugin (key bindings in $tui_config left as they are)"
   fi
-  if python3 "$repo/scripts/rex_config.py" installed "$rex_init" || [ -L "$(dirname "$rex_init")/terminal_max" ]; then
-    python3 "$repo/scripts/rex_config.py" uninstall "$rex_init" >/dev/null
+  local rex_file
+  rex_file="$(command -v rex >/dev/null && rex_config_path || echo "$rex_init")"
+  if python3 "$repo/scripts/rex_config.py" installed "$rex_file" || [ -L "$(dirname "$rex_file")/terminal_max" ]; then
+    python3 "$repo/scripts/rex_config.py" uninstall "$rex_file" >/dev/null
     if rex_server_up; then
       rex config reload >/dev/null 2>&1 || true
     fi
-    ok "removed the terminal-max block and link from $rex_init"
+    ok "removed the terminal-max block and link from $rex_file"
   fi
   bash "$repo/accept/scripts/install-supervisor.sh" --uninstall >/dev/null
   ok "removed supervisor"

@@ -7,10 +7,14 @@ usage:
                                                   require("terminal_max") block
   rex_config.py uninstall <init.lua>              remove the block and the link
   rex_config.py installed <init.lua>              exit 0 when the block is in the file
+  rex_config.py path <init.lua>                   the config file the running Rex server
+                                                  loads, else <init.lua>
 
-install asks the running Rex server for its keymap (`rex keymap --json`) first and
-changes nothing when one of the keys in <module dir>/bindings.json is bound to
-something else. init.lua is copied once to init.lua.terminal-max-backup before the
+install asks the running Rex server for its keymap (`rex keymap --json`) first, and
+works on the config file the server reports loading (REX_CONFIG / XDG_CONFIG_HOME are
+read by the server, not by this shell). On a first install it changes nothing when one
+of the keys in <module dir>/bindings.json is bound to something else; once the block is
+in, a later run only refreshes it and the link, whatever the user rebound since. init.lua is copied once to init.lua.terminal-max-backup before the
 first write. Rex's require only looks next to init.lua, hence the link. Stdlib only.
 """
 
@@ -32,7 +36,8 @@ BLOCK = "\n".join(
         MARK_BEGIN,
         "-- ctrl+a keys and the Terminal Max palette entries. ./setup manages this block;",
         "-- terminal_max next to this file is a link into the terminal-max checkout.",
-        'require("terminal_max")',
+        # pcall: a moved or deleted checkout leaves only these keys out, not the whole file.
+        'pcall(require, "terminal_max")',
         MARK_END,
         "",
     ]
@@ -122,21 +127,30 @@ def read_keymap() -> dict:
     return json.loads(result.stdout)
 
 
+def server_config(keymap: dict) -> Optional[Path]:
+    path = (keymap.get("config") or {}).get("path")
+    return Path(path) if path else None
+
+
 def installed(init: Path) -> bool:
     return init.is_file() and _split(init.read_text()) is not None
 
 
+KEYMAP_ERRORS = (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired)
+
+
 def install(init: Path, module_dir: Path) -> int:
+    try:
+        keymap = read_keymap()
+    except KEYMAP_ERRORS as error:
+        print("could not read the Rex keymap: %s" % error)
+        return 1
+    init = server_config(keymap) or init
     link = init.parent / MODULE
     if link.exists() and not link.is_symlink():
         print("%s is not a link; move it away and re-run" % link)
         return 1
-    try:
-        keymap = read_keymap()
-    except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as error:
-        print("could not read the Rex keymap: %s" % error)
-        return 1
-    taken = conflicts(keymap, load_bindings(module_dir / "bindings.json"))
+    taken = [] if installed(init) else conflicts(keymap, load_bindings(module_dir / "bindings.json"))
     if taken:
         print("keys already bound to something else; nothing changed:")
         for line in taken:
@@ -181,6 +195,13 @@ def main(argv: List[str]) -> int:
         return uninstall(Path(argv[1]).expanduser())
     if len(argv) == 2 and argv[0] == "installed":
         return 0 if installed(Path(argv[1]).expanduser()) else 1
+    if len(argv) == 2 and argv[0] == "path":
+        try:
+            path = server_config(read_keymap())
+        except KEYMAP_ERRORS:
+            path = None
+        print(path or Path(argv[1]).expanduser())
+        return 0
     sys.stderr.write(__doc__ or "")
     return 2
 

@@ -166,7 +166,7 @@ local function find_editor(view)
       if links.is_nvim(process) then
         local socket = nvim_socket(process)
         if socket and socket ~= "" then
-          editor = { block_id = block.block_id, socket = socket }
+          editor = { block_id = block.block_id, socket = socket, program = links.nvim_program(process) }
           return true
         end
       end
@@ -179,8 +179,11 @@ function actions.terminal_max_links(ctx)
   if ctx.server then
     error("Open file: sessions on another host are not supported yet", 0)
   end
-  local screen = must(rex.block.call(TERMINAL, "format", { block_id = ctx.block_id, trim = true, unwrap = true }))
-  local text = links.tail(screen.content or "", links.SCAN_LINES)
+  local screen = must(links.read_tail(function(method, args)
+    args.block_id = ctx.block_id
+    return rex.block.call(TERMINAL, method, args)
+  end, links.TAIL_BYTES, 65536))
+  local text = links.tail(screen, links.SCAN_LINES)
   local pwd, home = block_pwd(ctx.block_id), os.getenv("HOME")
   local candidates = {}
   links.find_links(text, pwd, function(path)
@@ -208,7 +211,7 @@ function actions.terminal_max_links(ctx)
   end
   local editor = find_editor(rex.session.view({}))
   if editor then
-    local sent = rex.exec({ "nvim", "--server", editor.socket, "--remote-send", links.open_keys(link) }, { timeout = 5 })
+    local sent = rex.exec({ editor.program, "--server", editor.socket, "--remote-send", links.open_keys(link) }, { timeout = 5 })
     if sent and sent.ok then
       must(rex.session.focus_block({ block_id = editor.block_id }))
       return
@@ -220,6 +223,9 @@ end
 -- ctrl+a G ----------------------------------------------------------------------
 
 function actions.terminal_max_worktree(ctx)
+  if ctx.server then
+    error("New worktree: sessions on another host are not supported yet", 0)
+  end
   local branch = rex.ui.input({ title = "New worktree", placeholder = "branch name", confirm = "Create worktree" })
   if branch == nil then
     return
@@ -228,10 +234,16 @@ function actions.terminal_max_worktree(ctx)
   if not worktree.slug(branch) then
     error("New worktree: type a branch name with a letter or digit", 0)
   end
-  local r = must(rex.exec.session(worktree.argv(branch), { block = ctx.block_id, timeout = 25 }))
-  local dir = worktree.parse_dir(r.output)
+  -- rex.exec.session is not in Rex 1.0.1, so git runs here, in the pane's folder.
+  local cwd = block_pwd(ctx.block_id)
+  if not cwd then
+    error("New worktree: this pane has no folder", 0)
+  end
+  local r = must(rex.exec(worktree.argv(branch), { cwd = cwd, timeout = 25 }))
+  local output = (r.stdout or "") .. (r.stderr or "")
+  local dir = worktree.parse_dir(output)
   if not r.ok or not dir then
-    error("New worktree: " .. links.tail(trim(r.output), 3), 0)
+    error("New worktree: " .. links.tail(trim(output), 3), 0)
   end
   new_window(branch, { cwd = dir })
 end

@@ -18,8 +18,10 @@ for p in "$1" $(pgrep -P "$1"); do
 done
 exit 1]]
 
--- Lines kept from the end of the scrollback: the screen and 200 lines above it.
+-- Lines kept from the end of the scrollback: the screen and 200 lines above it, read
+-- from at most the last TAIL_BYTES of it.
 M.SCAN_LINES = 260
+M.TAIL_BYTES = 262144
 
 -- Characters of a path; anything else ends it.
 local PATH_CHARS = "[%w%._%-/~+@]"
@@ -122,6 +124,56 @@ function M.is_nvim(process)
     return false
   end
   return fg.argv0 == "nvim" or fg.name == "nvim"
+end
+
+-- The program to send keys with: the running Neovim's own binary, so it works when the
+-- Rex server's PATH has no Homebrew (an app started by launchd).
+function M.nvim_program(process)
+  local fg = process and process.foreground
+  return (fg and fg.path and fg.path ~= "") and fg.path or "nvim"
+end
+
+-- The last `want` bytes of a terminal's screen and scrollback, from the first whole
+-- line. `call(method, args)` calls a terminal method (format, blob_read) and returns
+-- its reply or nil and an error. format sends only `first` bytes of a long output; the
+-- tail is read with blob_read from near the end, never the whole scrollback.
+function M.read_tail(call, want, first)
+  local reply, err = call("format", { trim = true, unwrap = true, max_bytes = first })
+  if reply == nil then
+    return nil, err
+  end
+  local content = reply.content or ""
+  if not reply.id then
+    return content
+  end
+  local start = math.max(0, (reply.total or #content) - want)
+  local parts, offset = {}, start
+  if start < #content then
+    parts[1], offset = content:sub(start + 1), #content
+  end
+  local skip = 0
+  while true do
+    local part, why = call("blob_read", { id = reply.id, offset = offset + skip, max_bytes = 983040 })
+    if part == nil then
+      -- An offset inside a UTF-8 character: move to the next byte, at most three times.
+      if #parts > 0 or skip >= 3 then
+        return nil, why
+      end
+      skip = skip + 1
+    else
+      local data = part.data or ""
+      parts[#parts + 1] = data
+      offset, skip = offset + skip + #data, 0
+      if part.eof or data == "" then
+        break
+      end
+    end
+  end
+  local text = table.concat(parts)
+  if start > 0 then
+    text = text:gsub("^[^\n]*\n", "", 1)
+  end
+  return text
 end
 
 -- Keys for `nvim --remote-send` that open the file from any mode and put the cursor on

@@ -4,8 +4,8 @@
 
 local M = {}
 
--- sh -c SCRIPT sh <branch> <slug>, run in the focused terminal's folder on the
--- session's host. Adds the worktree (a new branch from HEAD unless it exists) and
+-- sh -c SCRIPT sh <branch> <slug>, run in the focused terminal's folder on this
+-- machine (Rex 1.0.1 has no rex.exec.session). Adds the worktree (a new branch from HEAD unless it exists) and
 -- prints TERMINAL_MAX_WORKTREE=<folder>.
 M.SCRIPT = [[
 set -e

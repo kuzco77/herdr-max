@@ -40,7 +40,7 @@ class BlockTest(unittest.TestCase):
         self.assertTrue(text.startswith(USER))
         self.assertEqual(text.count(rc.MARK_BEGIN), 1)
         self.assertEqual(text.count(rc.MARK_END), 1)
-        self.assertIn('require("terminal_max")', text)
+        self.assertIn('pcall(require, "terminal_max")', text)
         self.assertTrue(text.endswith(rc.MARK_END + "\n"))
 
     def test_add_is_idempotent(self) -> None:
@@ -53,6 +53,11 @@ class BlockTest(unittest.TestCase):
         self.assertNotIn("require('old')", text)
         self.assertTrue(text.endswith("-- after\n"))
         self.assertEqual(text.count(rc.MARK_BEGIN), 1)
+
+    def test_block_survives_a_missing_module(self) -> None:
+        # A moved or deleted checkout must not stop the rest of init.lua from loading.
+        self.assertIn('pcall(require, "terminal_max")', rc.BLOCK)
+        self.assertNotIn('\nrequire("terminal_max")', rc.BLOCK)
 
     def test_add_to_empty_file(self) -> None:
         self.assertEqual(rc.add_block(""), rc.BLOCK)
@@ -194,6 +199,37 @@ class InstallTest(unittest.TestCase):
         code, _ = self.run_cli("uninstall", str(self.init))
         self.assertEqual(code, 0)
         self.assertTrue((self.init.parent / "terminal_max").is_dir())
+
+    def test_install_uses_the_file_the_server_loads(self) -> None:
+        live = self.root / "live" / "init.lua"
+        km = keymap()
+        km["config"] = {"path": str(live), "exists": False}
+        code, out = self.run_cli("install", str(self.init), str(self.module), km=km)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(live.read_text(), rc.BLOCK)
+        self.assertTrue((live.parent / "terminal_max").is_symlink())
+        self.assertEqual(self.init.read_text(), USER)
+        self.assertIn(str(live), out)
+
+    def test_path_prefers_the_server_config(self) -> None:
+        km = keymap()
+        km["config"] = {"path": "/srv/rex/init.lua"}
+        code, out = self.run_cli("path", str(self.init), km=km)
+        self.assertEqual((code, out.strip()), (0, "/srv/rex/init.lua"))
+
+    def test_path_falls_back_without_a_server(self) -> None:
+        out = io.StringIO()
+        with mock.patch.object(rc, "read_keymap", side_effect=RuntimeError("down")), redirect_stdout(out):
+            self.assertEqual(rc.main(["path", str(self.init)]), 0)
+        self.assertEqual(out.getvalue().strip(), str(self.init))
+
+    def test_reinstall_ignores_keys_the_user_rebound(self) -> None:
+        self.run_cli("install", str(self.init), str(self.module))
+        (self.init.parent / "terminal_max").unlink()
+        km = keymap(bound(["ctrl+a", "c"], "my_action", source="init.lua:12"))
+        code, out = self.run_cli("install", str(self.init), str(self.module), km=km)
+        self.assertEqual(code, 0, out)
+        self.assertTrue((self.init.parent / "terminal_max").is_symlink())
 
     def test_installed_reports_state(self) -> None:
         self.assertFalse(rc.installed(self.init))
