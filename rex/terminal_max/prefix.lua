@@ -39,6 +39,26 @@ function M.find(bindings, key)
   return nil
 end
 
+-- The bindings whose key `existing` (rex.bindings(): what the config bound before it
+-- required terminal_max) does not bind outside a mode. ./setup refused to install when
+-- one of those was bound to something else, so the rest are the same binding: binding
+-- them again would only make Rex warn about a duplicate.
+function M.unbound(bindings, existing)
+  local taken = {}
+  for _, binding in ipairs(existing or {}) do
+    if not binding.mode then
+      taken[binding.key] = true
+    end
+  end
+  local out = {}
+  for _, binding in ipairs(bindings) do
+    if not taken[binding.key] then
+      out[#out + 1] = binding
+    end
+  end
+  return out
+end
+
 -- rex.ui.pick items for ?: every binding but ? itself.
 function M.help_items(bindings)
   local items = {}

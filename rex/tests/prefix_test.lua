@@ -39,3 +39,15 @@ t.test("is_lua tells custom actions from client actions", function()
   t.ok(prefix.is_lua(BINDINGS[3]))
   t.ok(not prefix.is_lua(BINDINGS[4]))
 end)
+
+t.test("unbound skips keys the config already bound outside a mode", function()
+  local existing = {
+    { key = "ctrl+a>t", action = "client.tab.new" },
+    { key = "ctrl+a>v", mode = "resize", action = "pane.resize" },
+  }
+  local keys = {}
+  for i, b in ipairs(prefix.unbound(BINDINGS, existing)) do
+    keys[i] = b.key
+  end
+  t.eq(keys, { "ctrl+a>shift+t", "ctrl+a>shift+/", "ctrl+a>v" })
+end)

@@ -274,6 +274,6 @@ for name, title in pairs(TITLES) do
   })
 end
 
-for _, binding in ipairs(bindings) do
+for _, binding in ipairs(prefix.unbound(bindings, rex.bindings())) do
   rex.bind(binding.key, binding.action, binding.args)
 end
