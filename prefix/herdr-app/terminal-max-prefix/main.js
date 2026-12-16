@@ -3,7 +3,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { closeOverlay, focused, hc, nextCommand, openOverlay, panes, props, run, spaces, theme } from "herdr";
 
 // Opened by ctrl-a (keys.json, bound by scripts/install-herdr-app.sh); ctrl-a again
-// while open arrives as herdr-max-prefix.send-prefix and sends a literal ctrl-a.
+// while open arrives as terminal-max-prefix.send-prefix and sends a literal ctrl-a.
 // Mirrors the herdr TUI keymap (~/.config/herdr/config.toml: prefix ctrl+a, its
 // overrides and [[keys.command]] entries, plus TUI defaults the app has a command for).
 // Each binding is [key, label, command, args, repeatable]; command may be a function.
@@ -19,8 +19,8 @@ function newWorktree() {
 
 const BINDINGS = [
   ["t", "New tab", "tab.new"],
-  ["c", "New claude tab (pick account + name)", "mod.open", { name: "herdr-max-claude" }],
-  ["r", "Restore Claude sessions (all / current tab)", "mod.open", { name: "herdr-max-claude-restore" }],
+  ["c", "New claude tab (pick account + name)", "mod.open", { name: "terminal-max-claude" }],
+  ["r", "Restore Claude sessions (all / current tab)", "mod.open", { name: "terminal-max-claude-restore" }],
   ["T", "Rename tab", "tab.rename"],
   ["X", "Close tab", "tab.close"],
   ["v", "Split right", "pane.split", { direction: "right" }],
@@ -43,10 +43,10 @@ const BINDINGS = [
   ["g", "Go to (picker)", "mod.open", { name: "picker" }],
   ["s", "Settings", "app.settings"],
   ["b", "Toggle sidebar", "layout.toggle", { id: "sidebar" }],
-  ["i", "Pane/tab/agent ids", "mod.open", { name: "herdr-max-ids" }],
-  ["y", "Auto-accept: toggle pane", "herdr-max-accept.toggle"],
-  ["u", "Auto-accept: permissions only", "herdr-max-accept.toggle-permissions"],
-  ["Y", "Auto-accept: off everywhere", "herdr-max-accept.disarm-all"],
+  ["i", "Pane/tab/agent ids", "mod.open", { name: "terminal-max-ids" }],
+  ["y", "Auto-accept: toggle pane", "terminal-max-accept.toggle"],
+  ["u", "Auto-accept: permissions only", "terminal-max-accept.toggle-permissions"],
+  ["Y", "Auto-accept: off everywhere", "terminal-max-accept.disarm-all"],
   ...Array.from({ length: 9 }, (_, i) => [String(i + 1), `Tab ${i + 1}`, "tab.select", { index: i + 1 }]),
 ];
 
@@ -86,7 +86,7 @@ export default class Prefix extends View {
     const pending = hc(["keys", terminal, key]);
     cx.spawn(async () => {
       const result = await pending;
-      if (result.code !== 0) console.log(`herdr-max-prefix: ${result.stderr}`);
+      if (result.code !== 0) console.log(`terminal-max-prefix: ${result.stderr}`);
     });
     this.dismiss();
   }
@@ -132,7 +132,7 @@ export default class Prefix extends View {
   render() {
     const t = theme();
     const rows = this.all ? BINDINGS : BINDINGS.filter(([key]) => !["left", "right", "up", "down"].includes(key) && !/^\d$/.test(key));
-    return v_flex().id("herdr-max-prefix").track_focus(this.handle)
+    return v_flex().id("terminal-max-prefix").track_focus(this.handle)
       .on_key_down((e, cx) => this.key(e, cx))
       .p(14).gap(8).bg(t.popover).text_color(t.foreground).text_size(12)
       .child(h_flex().justify_between().child(div().font_semibold().child(this.repeat ? `Repeat · ${REPEAT_MS} ms` : "Ctrl+A · waiting for a key"))

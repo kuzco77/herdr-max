@@ -14,7 +14,7 @@ if [ -z "$workspace" ]; then
 fi
 
 exec "$herdr_bin" plugin pane open \
-  --plugin herdr-max \
+  --plugin terminal-max \
   --entrypoint claude \
   --placement popup \
   --width 60 \

@@ -1,4 +1,4 @@
-# herdr-max
+# terminal-max
 
 Three herdr tools in one plugin, for both the herdr TUI and the Herdr desktop app
 (herdr-app / herdr-core):
@@ -9,6 +9,17 @@ Three herdr tools in one plugin, for both the herdr TUI and the Herdr desktop ap
 | ids | `ids/` | popup listing the focused pane's workspace / tab / pane / agent ids, press a number to copy one; labels every TUI pane border `<name> - <pane id>` |
 | accept | `accept/` | auto-answer Claude Code and Antigravity CLI prompts on armed panes (all dialogs `⚡` or permissions only `🔐`), driven by a launchd supervisor |
 | nvim | `nvim/` | Herdr app only: Ctrl/Cmd-clicking a file link in a terminal opens it at its `:line:column` in the space's Neovim, or in a new `editor` tab when the space has none |
+
+Renamed from **herdr-max** on 2026-12-16 (repo `kuzco77/terminal-max`). Run `./setup`
+right after pulling, with the Herdr window open, to move an existing install over: it
+stops the `herdr-max` supervisor, merges `~/.local/state/herdr-max` into
+`~/.local/state/terminal-max` (armed panes from both are kept; the old folder stays as
+`herdr-max.migrated`), and replaces the CLI, TUI plugin, app mods, keys and layout with
+the `terminal-max` names. Old config backups (`*.herdr-max-backup`) are left alone. The
+old app mod links stop working as soon as the checkout has the new folder names, so do
+not wait. Then run `./setup remote --all`: until a remote is set up again, arming a pane
+there shows "supervisor not running" even though its old supervisor still answers. If
+you rename the checkout folder later, run `./setup` again to repoint the links.
 
 ## Setup
 
@@ -25,21 +36,21 @@ One script, safe to re-run. It checks each piece and only changes what is missin
 | piece | when |
 |---|---|
 | auto-accept supervisor (launchd on macOS, systemd user unit on Linux) | always |
-| `herdr-max-accept` CLI in `~/.local/bin` | always |
-| herdr TUI plugin `herdr-max` + default keys in `~/.config/herdr/config.toml` | herdr TUI is installed and its server is running (optional) |
-| Herdr app mods, keys and layout `main-herdr-max` | Herdr window is open |
+| `terminal-max-accept` CLI in `~/.local/bin` | always |
+| herdr TUI plugin `terminal-max` + default keys in `~/.config/herdr/config.toml` | herdr TUI is installed and its server is running (optional) |
+| Herdr app mods, keys and layout `main-terminal-max` | Herdr window is open |
 
 Keys already bound to something else are left alone and reported. Earlier installs
 of herdr-accept-tool, herdr-ids and herdr-claude-launcher are migrated (armed panes,
 layout, keys) and removed.
 
 `./setup remote <machine>` needs nothing on the remote except `hc`, `python3` and
-`bash`: it copies this checkout over `hc` to `~/.local/share/herdr-max` there and runs
+`bash`: it copies this checkout over `hc` to `~/.local/share/terminal-max` there and runs
 `./setup node` (supervisor + CLI only, the part that answers that machine's armed
 terminals). Re-run it after changing this checkout to update the remotes.
 
-`./setup uninstall` removes herdr-max from this machine and keeps config backups
-(`*.herdr-max-backup`) and state.
+`./setup uninstall` removes terminal-max from this machine and keeps config backups
+(`*.terminal-max-backup`) and state.
 
 Requirements: Python 3.9+ (stdlib only), bash, the Herdr app (open it once so it
 installs `hc` and `herdr-app` in `~/.local/bin`), and the `clj` / `cls` / `cld` zsh
@@ -48,37 +59,37 @@ optional: install it only if you use the TUI plugin.
 
 ## herdr TUI
 
-Plugin id `herdr-max`. Bind actions in `~/.config/herdr/config.toml`:
+Plugin id `terminal-max`. Bind actions in `~/.config/herdr/config.toml`:
 
 ```toml
 [[keys.command]]
 key = "prefix+c"
 type = "plugin_action"
-command = "herdr-max.claude"
+command = "terminal-max.claude"
 description = "new claude tab (pick account + name)"
 
 [[keys.command]]
 key = "prefix+i"
 type = "plugin_action"
-command = "herdr-max.ids"
+command = "terminal-max.ids"
 description = "pane/tab/agent ids"
 
 [[keys.command]]
 key = "prefix+y"
 type = "plugin_action"
-command = "herdr-max.accept-toggle"
+command = "terminal-max.accept-toggle"
 description = "auto-accept: toggle this pane (all dialogs)"
 
 [[keys.command]]
 key = "prefix+u"
 type = "plugin_action"
-command = "herdr-max.accept-toggle-permissions"
+command = "terminal-max.accept-toggle-permissions"
 description = "auto-accept: toggle this pane (permissions only)"
 
 [[keys.command]]
 key = "prefix+shift+y"
 type = "plugin_action"
-command = "herdr-max.accept-disarm-all"
+command = "terminal-max.accept-disarm-all"
 description = "auto-accept: off everywhere"
 ```
 
@@ -99,37 +110,37 @@ single-pane tabs: `[ui] pane_borders = "always"`.
 
 ## Herdr app
 
-`scripts/install-herdr-app.sh` links `herdr-max-prefix`, `herdr-max-accept`, `herdr-max-ids`,
-`herdr-max-claude`, `herdr-max-claude-restore` and `herdr-max-nvim` into
+`scripts/install-herdr-app.sh` links `terminal-max-prefix`, `terminal-max-accept`, `terminal-max-ids`,
+`terminal-max-claude`, `terminal-max-claude-restore` and `terminal-max-nvim` into
 `~/.config/herdr-app/mods`, clones the
-`main` layout as `main-herdr-max` with `herdr-max-accept` as the pane header,
-`herdr-max-nvim` in its `link_handlers` and an "Open file links in" option, and binds:
+`main` layout as `main-terminal-max` with `terminal-max-accept` as the pane header,
+`terminal-max-nvim` in its `link_handlers` and an "Open file links in" option, and binds:
 
 | key | effect |
 |---|---|
-| `ctrl-a` | prefix popup (`mod.open:herdr-max-prefix`), tmux-style, see below |
-| `ctrl-a c` | claude launcher (`mod.open:herdr-max-claude`) |
-| `ctrl-a r` | restore Claude sessions into their tabs (`mod.open:herdr-max-claude-restore`) |
-| `ctrl-a i` | ids popup (`mod.open:herdr-max-ids`); `g` there goes to a typed id |
+| `ctrl-a` | prefix popup (`mod.open:terminal-max-prefix`), tmux-style, see below |
+| `ctrl-a c` | claude launcher (`mod.open:terminal-max-claude`) |
+| `ctrl-a r` | restore Claude sessions into their tabs (`mod.open:terminal-max-claude-restore`) |
+| `ctrl-a i` | ids popup (`mod.open:terminal-max-ids`); `g` there goes to a typed id |
 | `ctrl-a y` | auto-accept: toggle all dialogs on the focused pane (`⚡`) |
 | `ctrl-a u` | auto-accept: toggle permissions only (`🔐`) |
 | `ctrl-a shift-y` | auto-accept: disarm every herdr-core terminal |
 
-The same actions are in the command palette under "Herdr Max" (New Claude tab,
+The same actions are in the command palette under "Terminal Max" (New Claude tab,
 Restore Claude sessions, Show pane / tab / agent ids, and the three auto-accept
 toggles), declared by `"palette"` in each mod's `mod.json`.
 
-Herdr never updates a cloned layout. When `main-herdr-max` was cloned from an
+Herdr never updates a cloned layout. When `main-terminal-max` was cloned from an
 older Herdr (`cloned_from.version` below `herdr-app --version`), the installer
 rebuilds it from the shipped `main` and re-applies the header, link handler and
 option. Your sizes and Settings > Look choices are kept, because Herdr stores them
-by layout name. The old file is kept in `~/.local/state/herdr-max/layouts/`.
-The `herdr-max-accept` header draws like the shipped one (program color, `folder ·
+by layout name. The old file is kept in `~/.local/state/terminal-max/layouts/`.
+The `terminal-max-accept` header draws like the shipped one (program color, `folder ·
 branch`, zoom pill) and adds the terminal address and the auto-accept marker.
 
 `ctrl-a` is bound in the `global` and `terminal` sections. Inside the popup,
 `ctrl-a` again sends a literal `ctrl-a` to the focused terminal
-(`mod:herdr-max-prefix` section). The popup waits for one key:
+(`mod:terminal-max-prefix` section). The popup waits for one key:
 
 | key | effect |
 |---|---|
@@ -143,26 +154,26 @@ branch`, zoom pill) and adds the terminal address and the auto-accept marker.
 | `G` | new worktree |
 | `w` / `g` | space picker |
 | `s` / `b` | settings / toggle sidebar |
-| `c` `r` `i` `y` `u` `Y` | the herdr-max actions in the table above |
+| `c` `r` `i` `y` `u` `Y` | the terminal-max actions in the table above |
 | `?` | show every binding |
 
-The bindings live in `BINDINGS` in `prefix/herdr-app/herdr-max-prefix/main.js`.
+The bindings live in `BINDINGS` in `prefix/herdr-app/terminal-max-prefix/main.js`.
 An older personal `tmux-prefix` mod is replaced: its `keys.json` bindings are
-rebound to `herdr-max-prefix`, and its folder is left in place unused.
+rebound to `terminal-max-prefix`, and its folder is left in place unused.
 
 The installer checks `keys.json` first and stops before changing anything when
 the file is missing, invalid, or already binds one of the keys to something else.
-The original is copied once to `keys.json.herdr-max-backup`; the layout shown
-before the switch is saved in `~/.local/state/herdr-max/accept/herdr-app-prev-layout`.
+The original is copied once to `keys.json.terminal-max-backup`; the layout shown
+before the switch is saved in `~/.local/state/terminal-max/accept/herdr-app-prev-layout`.
 
 `--uninstall` first disarms every armed herdr-core terminal (it exits 1 and
 removes nothing if one cannot be disarmed), switches back to the saved layout,
-then removes `main-herdr-max`, the mod links and the keys.
+then removes `main-terminal-max`, the mod links and the keys.
 
 ### Without the ctrl-a menu: `terminal-max`
 
 The Herdr iOS / iPad app talks to herdr-core directly, so it has no ctrl-a menu and
-runs no mods. `terminal-max` (`scripts/terminal_max.py`) does the herdr-max menu entries from a
+runs no mods. `terminal-max` (`scripts/terminal_max.py`) does the terminal-max menu entries from a
 shell in any Herdr terminal, with the same keys. With no argument it shows the menu and
 reads one key; `terminal-max --help` lists the commands:
 
@@ -228,7 +239,7 @@ peek. Esc goes back to the list.
 In the TUI, startup and pane / tab / workspace events relabel every pane border
 `<name> - <pane id>` (ids compact when panes close). `<name>` is your manual label,
 else the agent, else the foreground process. State lives in the plugin state dir
-(`~/.local/state/herdr/plugins/herdr-max/`).
+(`~/.local/state/herdr/plugins/terminal-max/`).
 
 ## nvim
 
@@ -247,7 +258,7 @@ Settings > Look > "Open file links in" picks where file links go:
 | Ask each time | a popup at the pointer: `1`/`n`/Enter opens in Neovim, `2`/`s` with the machine's default app (`open`, `xdg-open` or `start`), Esc closes |
 
 The choice applies at once and is saved in `settings.json`. The option is declared
-on the `main-herdr-max` layout; other layouts keep Neovim. The system opener ignores
+on the `main-terminal-max` layout; other layouts keep Neovim. The system opener ignores
 `:line:column`.
 
 No Neovim config is needed. Every Neovim listens on its default server socket
@@ -284,11 +295,11 @@ Choice order: first option matching `--prefer` (default `Recommended`,
 ### CLI
 
 ```bash
-herdr-max-accept w26:p42                      # by pane id
-herdr-max-accept my-agent                     # by agent name
-herdr-max-accept my-agent --mode permissions  # leave questions for me
-herdr-max-accept core:t17                     # herdr-core terminal
-herdr-max-accept my-agent --once | --dry-run | --timeout 1800
+terminal-max-accept w26:p42                      # by pane id
+terminal-max-accept my-agent                     # by agent name
+terminal-max-accept my-agent --mode permissions  # leave questions for me
+terminal-max-accept core:t17                     # herdr-core terminal
+terminal-max-accept my-agent --once | --dry-run | --timeout 1800
 ```
 
 | flag | default | meaning |
@@ -308,12 +319,12 @@ Exit code 2 means the target could not be resolved.
 ### Supervisor
 
 `./setup` installs it with `accept/scripts/install-supervisor.sh`: on macOS
-`~/Library/LaunchAgents/dev.kuzco77.herdr-max-supervisor.plist`, on Linux
-`~/.config/systemd/user/herdr-max-supervisor.service` (needs user lingering to
+`~/Library/LaunchAgents/dev.kuzco77.terminal-max-supervisor.plist`, on Linux
+`~/.config/systemd/user/terminal-max-supervisor.service` (needs user lingering to
 survive logout; the installer warns when it is off). It runs from this checkout,
 so re-run `./setup` after moving it.
 
-TUI panes are armed in `~/.local/state/herdr-max/accept/armed.json`. herdr-core
+TUI panes are armed in `~/.local/state/terminal-max/accept/armed.json`. herdr-core
 terminals are armed by labels on the terminal itself (`accept=all|permissions`,
 `accept.at=<epoch>`). Remote terminals (`machine/tN`) are answered by the
 supervisor on their own machine (`./setup remote <machine>`); the local
@@ -331,7 +342,7 @@ Safety rules:
 - A pane only gets keys while its foreground process is a known agent
   (`claude`, `agy`, `antigravity`; override `HERDR_ACCEPT_AGENTS`).
 - Each pane auto-disarms after a TTL (12 h, override `HERDR_ACCEPT_TTL` seconds).
-- Everything answered is logged to `~/.local/state/herdr-max/accept/supervisor.log`.
+- Everything answered is logged to `~/.local/state/terminal-max/accept/supervisor.log`.
 - The arming toast warns when the supervisor heartbeat is stale, and in the app
   when `core.ok` is missing or older than 90 s.
 

@@ -6,11 +6,11 @@
 set -uo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-label="dev.kuzco77.herdr-max-supervisor"
+label="dev.kuzco77.terminal-max-supervisor"
 
 python3 "$here/toggle.py" prune || true
 
-unit="herdr-max-supervisor.service"
+unit="terminal-max-supervisor.service"
 
 if [ "$(uname)" = "Darwin" ] && [ -f "$HOME/Library/LaunchAgents/$label.plist" ]; then
   launchctl kickstart "gui/$(id -u)/$label" 2>/dev/null || true

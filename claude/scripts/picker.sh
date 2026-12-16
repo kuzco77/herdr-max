@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Popup body. One screen: type the tab + Claude session name, pick an account
 # (claude / clj / cls / cld), press Enter. Creates the tab and runs `<alias> -n <name>` in it.
-# Matches the herdr-app mod (claude/herdr-app/herdr-max-claude/main.js).
+# Matches the herdr-app mod (claude/herdr-app/terminal-max-claude/main.js).
 #
 # Keys: type = name, backspace / ctrl-u / ctrl-w = edit, up/down or tab/shift-tab
 # = account, Enter = open, Esc = cancel.

@@ -1,6 +1,6 @@
 // Lists the focused pane's ids. Press 1-7 to copy one, a to copy all on one
 // line, g to type an id (t11s, a pane, tab or space id) and Enter to go there,
-// q or Esc to close. Opened with mod.open:herdr-max-ids (keys.json: ctrl-a i).
+// q or Esc to close. Opened with mod.open:terminal-max-ids (keys.json: ctrl-a i).
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
@@ -83,7 +83,7 @@ export default class Ids extends View {
     const t = theme();
     const hint = (key, label) => h_flex().gap(6).child(div().text_color(t.accent).font_semibold().child(key)).child(div().text_color(t.dim).child(label));
     return v_flex()
-      .id("herdr-max-ids")
+      .id("terminal-max-ids")
       .track_focus(this.handle)
       .on_key_down((e, cx) => this.onKey(e, cx))
       .size_full()

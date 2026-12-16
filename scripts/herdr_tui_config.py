@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Bind herdr-max actions in the herdr TUI config (~/.config/herdr/config.toml).
+"""Bind terminal-max actions in the herdr TUI config (~/.config/herdr/config.toml).
 
 usage:
-  herdr_tui_config.py bind <config.toml>   rewrite legacy plugin commands to herdr-max,
+  herdr_tui_config.py bind <config.toml>   rewrite legacy plugin commands to terminal-max,
                                            then add the default keys that are still free
 
 A key already bound to something else is left alone and reported. The file is copied
-once to config.toml.herdr-max-backup before the first write. Stdlib only, Python 3.9+
+once to config.toml.terminal-max-backup before the first write. Stdlib only, Python 3.9+
 (no tomllib): [[keys.command]] blocks are read line by line.
 """
 
@@ -18,23 +18,25 @@ import sys
 from pathlib import Path
 from typing import Dict, List, Tuple
 
+ACCEPT_ACTIONS = ("toggle", "toggle-permissions", "arm", "arm-permissions", "disarm", "disarm-all", "status")
+# Every action id in herdr-plugin.toml; the plugin was called herdr-max before the rename.
+ACTIONS = ("claude", "ids", "ids-labels-on", "ids-labels-off", *("accept-%s" % action for action in ACCEPT_ACTIONS))
+
 LEGACY_COMMANDS: Dict[str, str] = {
-    "herdr-claude-launcher.open": "herdr-max.claude",
-    "herdr-ids.show": "herdr-max.ids",
-    "herdr-ids.labels-on": "herdr-max.ids-labels-on",
-    "herdr-ids.labels-off": "herdr-max.ids-labels-off",
-    **{
-        "herdr-accept-tool.%s" % action: "herdr-max.accept-%s" % action
-        for action in ("toggle", "toggle-permissions", "arm", "arm-permissions", "disarm", "disarm-all", "status")
-    },
+    "herdr-claude-launcher.open": "terminal-max.claude",
+    "herdr-ids.show": "terminal-max.ids",
+    "herdr-ids.labels-on": "terminal-max.ids-labels-on",
+    "herdr-ids.labels-off": "terminal-max.ids-labels-off",
+    **{"herdr-accept-tool.%s" % action: "terminal-max.accept-%s" % action for action in ACCEPT_ACTIONS},
+    **{"herdr-max.%s" % action: "terminal-max.%s" % action for action in ACTIONS},
 }
 
 DEFAULT_KEYS: List[Tuple[str, str, str]] = [
-    ("prefix+c", "herdr-max.claude", "new claude tab (account + name)"),
-    ("prefix+i", "herdr-max.ids", "pane/tab/agent ids"),
-    ("prefix+y", "herdr-max.accept-toggle", "auto-accept: toggle this pane (all dialogs)"),
-    ("prefix+u", "herdr-max.accept-toggle-permissions", "auto-accept: toggle this pane (permissions only)"),
-    ("prefix+shift+y", "herdr-max.accept-disarm-all", "auto-accept: off everywhere"),
+    ("prefix+c", "terminal-max.claude", "new claude tab (account + name)"),
+    ("prefix+i", "terminal-max.ids", "pane/tab/agent ids"),
+    ("prefix+y", "terminal-max.accept-toggle", "auto-accept: toggle this pane (all dialogs)"),
+    ("prefix+u", "terminal-max.accept-toggle-permissions", "auto-accept: toggle this pane (permissions only)"),
+    ("prefix+shift+y", "terminal-max.accept-disarm-all", "auto-accept: off everywhere"),
 ]
 
 _VALUE = re.compile(r'^\s*(key|command)\s*=\s*"([^"]*)"')
@@ -101,7 +103,7 @@ def add_defaults(text: str) -> Tuple[str, List[str], List[str]]:
         )
         added.append("%s -> %s" % (key, command))
     if blocks:
-        text = text.rstrip("\n") + "\n\n# --- herdr-max ---\n" + "\n".join(blocks)
+        text = text.rstrip("\n") + "\n\n# --- terminal-max ---\n" + "\n".join(blocks)
     return text, added, skipped
 
 
@@ -113,7 +115,7 @@ def bind(path: Path) -> int:
     text, changed = rewrite_legacy(before)
     text, added, skipped = add_defaults(text)
     if text != before:
-        backup = path.with_name(path.name + ".herdr-max-backup")
+        backup = path.with_name(path.name + ".terminal-max-backup")
         if not backup.exists():
             shutil.copy2(path, backup)
         path.write_text(text)

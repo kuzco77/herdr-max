@@ -2,7 +2,7 @@
 """Auto-answer interactive prompts in a herdr-managed agent pane.
 
 Usage:
-    herdr-max-accept <agent-name|pane-id|core:terminal> [options]
+    terminal-max-accept <agent-name|pane-id|core:terminal> [options]
 
 Polls the pane screen through the herdr CLI. When a choice dialog is on
 screen (Claude Code permission prompt, AskUserQuestion, plan approval, submit
@@ -514,7 +514,7 @@ def watch(args: argparse.Namespace) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="herdr-max-accept",
+        prog="terminal-max-accept",
         description="Auto-answer Yes / Recommended / first option in a herdr agent pane (Claude Code, Antigravity CLI).",
     )
     parser.add_argument("target", help="herdr agent name or pane id (w26:p42), or a herdr-core terminal (core:t17)")

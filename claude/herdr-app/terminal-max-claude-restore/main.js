@@ -13,7 +13,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { appHome, checking, closeOverlay, exec, focused, hc, home, notify, panes, props, readTextFile, spaces, theme } from "herdr";
 import { byMachine, candidateTabs, restorable, resumeCommand } from "./restore.js";
 
-const SESSIONS = `${appHome()}/mods/herdr-max-claude-restore/sessions.py`;
+const SESSIONS = `${appHome()}/mods/terminal-max-claude-restore/sessions.py`;
 const LOOKUP_MS = 60000;
 
 export default class ClaudeRestore extends View {
@@ -137,7 +137,7 @@ export default class ClaudeRestore extends View {
       .child(div().text_color(on ? t.accent : t.dim).font_semibold().child(key))
       .child(div().text_color(t.dim).child(label));
     return v_flex()
-      .id("herdr-max-claude-restore")
+      .id("terminal-max-claude-restore")
       .track_focus(this.handle)
       .on_key_down((e, cx) => this.key(e, cx))
       .size_full()

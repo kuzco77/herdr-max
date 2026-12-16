@@ -1,8 +1,8 @@
 // Herdr's shipped pane header (sheet-pane: program background, folder · branch,
-// zoom pill) plus herdr-max auto-accept: after the name it shows the
+// zoom pill) plus terminal-max auto-accept: after the name it shows the
 // herdr-core terminal address and ⚡ (answer every dialog) or 🔐 (permissions
 // only). Clicking the marker cycles off → ⚡ → 🔐 → off. Key commands from
-// keys.json (herdr-max-accept.toggle, .toggle-permissions, .disarm-all) reach every
+// keys.json (terminal-max-accept.toggle, .toggle-permissions, .disarm-all) reach every
 // copy. toggle and toggle-permissions act in the copy of the focused pane only;
 // disarm-all acts in one copy per tab: the focused pane's, else the zoomed pane's,
 // else the first pane's, so it works under zoom and without a focused pane. Props: { pane, terminal }.
@@ -25,7 +25,7 @@ import {
 } from "./state.js";
 import { folderLabel, paneName, programInk } from "./look.js";
 
-const STATE = "/.local/state/herdr-max/accept/";
+const STATE = "/.local/state/terminal-max/accept/";
 const STATE_FILES = ["supervisor.heartbeat", "core.ok"];
 
 function icon(p, size, color) {

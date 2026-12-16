@@ -63,7 +63,7 @@ class ClaudeTabTest(unittest.TestCase):
         self.assertEqual(cli.launch_argv("claude", ""), ["zsh", "-ic", "claude"])
 
     def test_prefill_matches_mod(self) -> None:
-        command_js = (Path(cli.REPO) / "claude/herdr-app/herdr-max-claude/command.js").read_text()
+        command_js = (Path(cli.REPO) / "claude/herdr-app/terminal-max-claude/command.js").read_text()
         self.assertIn(cli.PREFILL, command_js)
 
 

@@ -13,7 +13,7 @@ export async function handleLink(click) {
   const mode = fileLinksMode(layoutOptions());
   if (mode === "system") return "pass";
   if (mode === "ask") {
-    openOverlay({ mod: "herdr-max-nvim", kind: "popup", props: { link, source } });
+    openOverlay({ mod: "terminal-max-nvim", kind: "popup", props: { link, source } });
     return "handled";
   }
   return openInNvim(click);

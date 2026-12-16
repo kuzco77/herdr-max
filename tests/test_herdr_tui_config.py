@@ -1,4 +1,4 @@
-"""TUI config.toml binding for herdr-max actions."""
+"""TUI config.toml binding for terminal-max actions."""
 
 from __future__ import annotations
 
@@ -52,11 +52,25 @@ class KeyCommandsTest(unittest.TestCase):
 class RewriteTest(unittest.TestCase):
     def test_rewrites_only_legacy_commands(self) -> None:
         text, changed = tui.rewrite_legacy(LEGACY + 'command = "annotate.capture"\n')
-        self.assertIn('command = "herdr-max.claude"', text)
-        self.assertIn('command = "herdr-max.ids"', text)
-        self.assertIn('command = "herdr-max.accept-toggle"', text)
+        self.assertIn('command = "terminal-max.claude"', text)
+        self.assertIn('command = "terminal-max.ids"', text)
+        self.assertIn('command = "terminal-max.accept-toggle"', text)
         self.assertIn('command = "annotate.capture"', text)
         self.assertEqual(len(changed), 3)
+
+    def test_rewrites_herdr_max_commands(self) -> None:
+        old = (
+            '[[keys.command]]\nkey = "prefix+i"\ncommand = "herdr-max.ids"\n\n'
+            '[[keys.command]]\nkey = "prefix+y"\ncommand = "herdr-max.accept-toggle"\n'
+        )
+        text, changed = tui.rewrite_legacy(old)
+        self.assertIn('command = "terminal-max.ids"', text)
+        self.assertIn('command = "terminal-max.accept-toggle"', text)
+        self.assertNotIn("herdr-max", text)
+        self.assertIn("herdr-max.ids -> terminal-max.ids", changed)
+        text, added, _ = tui.add_defaults(text)
+        self.assertNotIn("prefix+i -> terminal-max.ids", added)
+        self.assertNotIn("prefix+y -> terminal-max.accept-toggle", added)
 
 
 class AddDefaultsTest(unittest.TestCase):
@@ -64,11 +78,11 @@ class AddDefaultsTest(unittest.TestCase):
         text, _ = tui.rewrite_legacy(LEGACY)
         text, added, skipped = tui.add_defaults(text)
         self.assertEqual(added, [
-            "prefix+u -> herdr-max.accept-toggle-permissions",
-            "prefix+shift+y -> herdr-max.accept-disarm-all",
+            "prefix+u -> terminal-max.accept-toggle-permissions",
+            "prefix+shift+y -> terminal-max.accept-disarm-all",
         ])
         self.assertEqual(skipped, [])
-        self.assertEqual(tui.key_commands(text)["prefix+shift+y"], "herdr-max.accept-disarm-all")
+        self.assertEqual(tui.key_commands(text)["prefix+shift+y"], "terminal-max.accept-disarm-all")
 
     def test_never_steals_a_taken_key(self) -> None:
         text = '[[keys.command]]\nkey = "prefix+c"\ncommand = "other.thing"\n'
@@ -90,7 +104,7 @@ class BindCliTest(unittest.TestCase):
             path.write_text(LEGACY)
             with redirect_stdout(io.StringIO()):
                 self.assertEqual(tui.main(["bind", str(path)]), 0)
-            backup = path.with_name("config.toml.herdr-max-backup")
+            backup = path.with_name("config.toml.terminal-max-backup")
             self.assertEqual(backup.read_text(), LEGACY)
             self.assertNotIn("herdr-ids.show", path.read_text())
             path.write_text(path.read_text() + "# edit\n")

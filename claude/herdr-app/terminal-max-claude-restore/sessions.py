@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple
 
 # alias, config dir relative to home, account file relative to home. Matches main.js
-# of herdr-max-claude and the clj / cls / cld functions in ~/.zshrc.local.
+# of terminal-max-claude and the clj / cls / cld functions in ~/.zshrc.local.
 ACCOUNTS: List[Tuple[str, str, str]] = [
     ("clj", ".claude-jake", ".claude-jake/.claude.json"),
     ("cls", ".claude-james", ".claude-james/.claude.json"),

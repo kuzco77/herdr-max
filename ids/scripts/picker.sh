@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Popup body. Lists the ids of the target pane and copies the chosen one to the clipboard.
-# Target pane: $HERDR_MAX_IDS_PANE (set by open.sh), else the currently focused pane.
+# Target pane: $TERMINAL_MAX_IDS_PANE (set by open.sh), else the currently focused pane.
 set -euo pipefail
 
 herdr_bin="${HERDR_BIN_PATH:-herdr}"
 
-pane="${HERDR_MAX_IDS_PANE:-${HERDR_ACTIVE_PANE_ID:-}}"
+pane="${TERMINAL_MAX_IDS_PANE:-${HERDR_ACTIVE_PANE_ID:-}}"
 if [ -z "$pane" ]; then
   pane=$("$herdr_bin" pane current \
     | python3 -c 'import sys,json;print(json.load(sys.stdin)["result"]["pane"]["pane_id"])')

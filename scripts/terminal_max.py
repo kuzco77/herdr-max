@@ -20,7 +20,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "accept" / "scripts"))
-sys.path.insert(0, str(REPO / "claude" / "herdr-app" / "herdr-max-claude-restore"))
+sys.path.insert(0, str(REPO / "claude" / "herdr-app" / "terminal-max-claude-restore"))
 
 import accept_state  # noqa: E402
 import sessions  # noqa: E402
@@ -114,7 +114,7 @@ def app_do(command: str, **args) -> None:
 # ---------------------------------------------------------------- pure rules
 
 def next_mode(current: Optional[str], command: str) -> Optional[str]:
-    """The mode after a toggle; None is off. Same rules as the herdr-max-accept mod."""
+    """The mode after a toggle; None is off. Same rules as the terminal-max-accept mod."""
     if command == "toggle":
         return None if current == MODE_ALL else MODE_ALL
     if command == "toggle-permissions":
@@ -134,7 +134,7 @@ def mode_of(record: dict) -> Optional[str]:
 
 
 # Run in the new tab before Claude starts: queues the name as typed input (TIOCSTI), so
-# Claude opens with it in the prompt, not sent. Same code as herdr-max-claude/command.js.
+# Claude opens with it in the prompt, not sent. Same code as terminal-max-claude/command.js.
 PREFILL = """
 import fcntl, sys, termios
 text = "".join(c for c in sys.argv[1] if c.isprintable()).encode()
@@ -154,12 +154,12 @@ except (OSError, termios.error):
 
 
 def launch_argv(alias: str, name: str) -> List[str]:
-    """argv of the new tab, as herdr-max-claude/command.js builds it: the name reaches the
+    """argv of the new tab, as terminal-max-claude/command.js builds it: the name reaches the
     script as $1, so it is never parsed as shell."""
     if not name:
         return ["zsh", "-ic", alias]
     script = 'python3 -c "$2" "$1" 2>/dev/null; %s -n "$1"' % alias
-    return ["zsh", "-ic", script, "herdr-max-claude", name, PREFILL]
+    return ["zsh", "-ic", script, "terminal-max-claude", name, PREFILL]
 
 
 def split_claude_args(args: Sequence[str]) -> Tuple[str, str]:
@@ -187,7 +187,7 @@ def tab_named(tab: dict, position: int) -> bool:
 
 def candidate_tabs(spaces: List[dict], programs: Dict[str, str], prefer_tab: Optional[str] = None) -> List[dict]:
     """Named tabs whose Claude is gone, with a shell to type into. Same rules as
-    herdr-max-claude-restore/restore.js: names compared per machine; a name a live Claude
+    terminal-max-claude-restore/restore.js: names compared per machine; a name a live Claude
     tab still uses is skipped; of tabs sharing a name, `prefer_tab` wins, else the first.
     `programs` maps a terminal address to its foreground program name."""
     tabs = []

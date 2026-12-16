@@ -31,5 +31,5 @@ except (OSError, termios.error):
 export function launchArgv(alias, name) {
   if (!name) return ["zsh", "-ic", alias];
   const script = `python3 -c "$2" "$1" 2>/dev/null; ${alias} -n "$1"`;
-  return ["zsh", "-ic", script, "herdr-max-claude", name, PREFILL];
+  return ["zsh", "-ic", script, "terminal-max-claude", name, PREFILL];
 }

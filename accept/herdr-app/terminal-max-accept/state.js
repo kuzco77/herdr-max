@@ -1,4 +1,4 @@
-// Arming rules for the herdr-max-accept mod. No imports, so Node can test it.
+// Arming rules for the terminal-max-accept mod. No imports, so Node can test it.
 // A herdr-core terminal is armed by two labels: accept=all|permissions and
 // accept.at=<epoch seconds>. The supervisor applies the TTL.
 
@@ -64,7 +64,7 @@ export function machineOf(address) {
 
 /** `hc` arguments that print a supervisor state file on `machine`; relative paths start at its home. */
 export function remoteStateReadArgs(machine, file) {
-  return ["file", "read", "--on", machine, `.local/state/herdr-max/accept/${file}`];
+  return ["file", "read", "--on", machine, `.local/state/terminal-max/accept/${file}`];
 }
 
 const MESSAGE_CAP = 200;

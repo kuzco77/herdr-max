@@ -78,7 +78,7 @@ export default class ClaudeLauncher extends View {
       .child(div().text_color(t.accent).font_semibold().child(key))
       .child(div().text_color(t.dim).child(label));
     return v_flex()
-      .id("herdr-max-claude")
+      .id("terminal-max-claude")
       .track_focus(this.handle)
       .on_key_down((e, cx) => this.key(e, cx))
       .size_full()

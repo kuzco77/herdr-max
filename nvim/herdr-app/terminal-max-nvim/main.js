@@ -27,7 +27,7 @@ export default class AskOpen extends View {
         const [command, args] = systemOpenCommand(window()?.platform, link.path);
         const opened = await exec(command, args);
         if (opened.code !== 0) {
-          notify({ title: "herdr-max-nvim", body: opened.stderr.trim() || `${command} could not open the file`, level: "warning" });
+          notify({ title: "terminal-max-nvim", body: opened.stderr.trim() || `${command} could not open the file`, level: "warning" });
         }
       } finally {
         closeOverlay(overlay);
@@ -64,7 +64,7 @@ export default class AskOpen extends View {
     const name = link?.path?.split(/[\\/]/).pop() ?? "";
     const where = link?.line ? `:${link.line}${link.column ? `:${link.column}` : ""}` : "";
     return v_flex()
-      .id("herdr-max-nvim-ask")
+      .id("terminal-max-nvim-ask")
       .track_focus(this.handle)
       .on_key_down((e, cx) => this.onKey(e, cx))
       .size_full()

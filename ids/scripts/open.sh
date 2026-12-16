@@ -21,10 +21,10 @@ if [ -z "$pane" ]; then
 fi
 
 exec "$herdr_bin" plugin pane open \
-  --plugin herdr-max \
+  --plugin terminal-max \
   --entrypoint ids \
   --placement popup \
   --width 64 \
   --height 16 \
-  --env "HERDR_MAX_IDS_PANE=$pane" \
+  --env "TERMINAL_MAX_IDS_PANE=$pane" \
   --focus

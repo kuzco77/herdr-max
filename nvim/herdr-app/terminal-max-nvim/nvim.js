@@ -16,7 +16,7 @@ export async function openInNvim({ link, source }) {
       run("pane.focus", { terminal: editor.terminal });
       return "handled";
     }
-    notify({ title: "herdr-max-nvim", body: sent.stderr.trim() || "Neovim did not accept the file", level: "warning" });
+    notify({ title: "terminal-max-nvim", body: sent.stderr.trim() || "Neovim did not accept the file", level: "warning" });
   }
 
   run("tab.new", {

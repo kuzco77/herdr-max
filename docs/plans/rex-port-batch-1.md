@@ -1,4 +1,4 @@
-# Rex port, batch 1: prefix keys, Claude launcher, ids, link opener
+# Rex port, batch 1 (terminal-max): prefix keys, Claude launcher, ids, link opener
 
 Status: approved 2026-12-16. Implementation not started.
 
@@ -40,13 +40,13 @@ in block labels.
 
 | file | role |
 |---|---|
-| `rex/herdr_max/init.lua` | entry: requires modules, defines actions, binds keys |
-| `rex/herdr_max/prefix.lua` | binding table (key, title, action, args) and the `?` help action |
-| `rex/herdr_max/claude.lua` | launcher action; `launch_argv(alias, name)` ported from `claude/herdr-app/herdr-max-claude/command.js` (TIOCSTI prefill kept) |
-| `rex/herdr_max/ids.lua` | `id_rows(view, block, status)`, `all_line(rows)`, action |
-| `rex/herdr_max/links.lua` | `find_links(text, pwd)`, `open_keys`, `nvim_argv`, `FIND_SOCKET` (ported from `nvim/herdr-app/herdr-max-nvim/open.js`), action |
+| `rex/terminal_max/init.lua` | entry: requires modules, defines actions, binds keys |
+| `rex/terminal_max/prefix.lua` | binding table (key, title, action, args) and the `?` help action |
+| `rex/terminal_max/claude.lua` | launcher action; `launch_argv(alias, name)` ported from `claude/herdr-app/terminal-max-claude/command.js` (TIOCSTI prefill kept) |
+| `rex/terminal_max/ids.lua` | `id_rows(view, block, status)`, `all_line(rows)`, action |
+| `rex/terminal_max/links.lua` | `find_links(text, pwd)`, `open_keys`, `nvim_argv`, `FIND_SOCKET` (ported from `nvim/herdr-app/terminal-max-nvim/open.js`), action |
 | `rex/tests/run.lua`, `rex/tests/*_test.lua` | unit tests for the pure functions, run with `rex do rex/tests/run.lua` (Rex's own Lua) |
-| `scripts/rex_config.py`, `tests/test_rex_config.py` | idempotent add/remove of one marked `require("herdr_max")` block in `~/.config/rex/init.lua`; one-time backup `init.lua.herdr-max-backup`; refuses when a key is already bound elsewhere (`rex keymap --json`) |
+| `scripts/rex_config.py`, `tests/test_rex_config.py` | idempotent add/remove of one marked `require("terminal_max")` block in `~/.config/rex/init.lua`; one-time backup `init.lua.terminal-max-backup`; refuses when a key is already bound elsewhere (`rex keymap --json`) |
 | `setup` | installs the Rex part automatically when `rex` is on PATH; `uninstall` and `status` cover it |
 | `README.md` | Rex section |
 
@@ -69,7 +69,7 @@ in block labels.
 | `G` | new worktree: `rex.ui.input` name, then `git twig new` (Lua) |
 | `?` | pick list of all bindings; choosing one runs it (Lua) |
 
-Each Lua action is also in the command palette under category `Herdr Max`.
+Each Lua action is also in the command palette under category `Terminal Max`.
 
 Existing `~/.config/rex/init.lua` bindings stay. `h` and `t` already match. The
 `ctrl+a r` repeat mode is untouched in this batch; repeated focus uses it instead of
@@ -125,7 +125,7 @@ Neovim gets an `editor` window; a session on another host reports "not supported
 - `python3 -m unittest discover -s tests -v` and `(cd accept && python3 -m unittest discover -s tests -v)`
 - `node --test accept/tests/js/*.mjs claude/tests/js/*.mjs ids/tests/js/*.mjs nvim/tests/js/*.mjs`
 - `rex config check`
-- Manual: every prefix key and every `Herdr Max` palette entry.
+- Manual: every prefix key and every `Terminal Max` palette entry.
 
 ## Risks and open items
 
