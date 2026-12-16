@@ -10,28 +10,41 @@ Three herdr tools in one plugin, for both the herdr TUI and the Herdr desktop ap
 | accept | `accept/` | auto-answer Claude Code and Antigravity CLI prompts on armed panes (all dialogs `⚡` or permissions only `🔐`), driven by a launchd supervisor |
 | nvim | `nvim/` | Herdr app only: Ctrl/Cmd-clicking a file link in a terminal opens it at its `:line:column` in the space's Neovim, or in a new `editor` tab when the space has none |
 
-## Install
+## Setup
+
+One script, safe to re-run. It checks each piece and only changes what is missing.
 
 ```bash
-# herdr TUI plugin (all three tools)
-herdr plugin link ~/Developer/Personal/herdr-max
-
-# auto-accept supervisor (macOS launchd; serves the TUI and herdr-core)
-bash ~/Developer/Personal/herdr-max/accept/scripts/install-launchd.sh
-
-# Herdr app mods + keys + layout (with the Herdr window open)
-bash ~/Developer/Personal/herdr-max/scripts/install-herdr-app.sh
-
-# CLI for one-off auto-accept from any pane
-ln -s ~/Developer/Personal/herdr-max/accept/herdr_accept_tool.py ~/.local/bin/herdr-max-accept
-
-# the ctrl-a menu as shell commands, for the iOS / iPad app and SSH
-ln -s ~/Developer/Personal/herdr-max/scripts/terminal_max.py ~/.local/bin/terminal-max
+./setup                      # this machine: everything that applies here
+./setup remote --all         # every machine in `hc machine ls` (or: ./setup remote mac-mini-tvf)
+./setup status --all         # health on every remote; ./setup status for this machine
 ```
 
-Requirements: Python 3.9+ (stdlib only), `herdr` on `PATH`, `herdr-app` and `hc`
-for the app parts, and the `clj` / `cls` / `cld` zsh functions for the claude
-launcher (`~/.zshrc.local`).
+`./setup` on this machine installs:
+
+| piece | when |
+|---|---|
+| auto-accept supervisor (launchd on macOS, systemd user unit on Linux) | always |
+| `herdr-max-accept` CLI in `~/.local/bin` | always |
+| herdr TUI plugin `herdr-max` + default keys in `~/.config/herdr/config.toml` | herdr TUI is installed and its server is running (optional) |
+| Herdr app mods, keys and layout `main-herdr-max` | Herdr window is open |
+
+Keys already bound to something else are left alone and reported. Earlier installs
+of herdr-accept-tool, herdr-ids and herdr-claude-launcher are migrated (armed panes,
+layout, keys) and removed.
+
+`./setup remote <machine>` needs nothing on the remote except `hc`, `python3` and
+`bash`: it copies this checkout over `hc` to `~/.local/share/herdr-max` there and runs
+`./setup node` (supervisor + CLI only, the part that answers that machine's armed
+terminals). Re-run it after changing this checkout to update the remotes.
+
+`./setup uninstall` removes herdr-max from this machine and keeps config backups
+(`*.herdr-max-backup`) and state.
+
+Requirements: Python 3.9+ (stdlib only), bash, the Herdr app (open it once so it
+installs `hc` and `herdr-app` in `~/.local/bin`), and the `clj` / `cls` / `cld` zsh
+functions for the claude launcher (`~/.zshrc.local`). The herdr TUI (`herdr`) is
+optional: install it only if you use the TUI plugin.
 
 ## herdr TUI
 
@@ -134,8 +147,8 @@ branch`, zoom pill) and adds the terminal address and the auto-accept marker.
 | `?` | show every binding |
 
 The bindings live in `BINDINGS` in `prefix/herdr-app/herdr-max-prefix/main.js`.
-An older personal `tmux-prefix` mod is replaced: its `ctrl-a` bindings in
-`keys.json` are rebound to `herdr-max-prefix`, and its folder is left in place unused.
+An older personal `tmux-prefix` mod is replaced: its `keys.json` bindings are
+rebound to `herdr-max-prefix`, and its folder is left in place unused.
 
 The installer checks `keys.json` first and stops before changing anything when
 the file is missing, invalid, or already binds one of the keys to something else.
@@ -294,16 +307,16 @@ Exit code 2 means the target could not be resolved.
 
 ### Supervisor
 
-`accept/scripts/install-launchd.sh` writes
-`~/Library/LaunchAgents/dev.kuzco77.herdr-max-supervisor.plist` and starts it;
-`--uninstall` removes it. Linux: run `accept/scripts/supervisor.py` under a
-`systemd --user` unit with `Restart=always`. Re-run the installer after updating
-this repo: launchd runs the supervisor from this checkout.
+`./setup` installs it with `accept/scripts/install-supervisor.sh`: on macOS
+`~/Library/LaunchAgents/dev.kuzco77.herdr-max-supervisor.plist`, on Linux
+`~/.config/systemd/user/herdr-max-supervisor.service` (needs user lingering to
+survive logout; the installer warns when it is off). It runs from this checkout,
+so re-run `./setup` after moving it.
 
 TUI panes are armed in `~/.local/state/herdr-max/accept/armed.json`. herdr-core
 terminals are armed by labels on the terminal itself (`accept=all|permissions`,
 `accept.at=<epoch>`). Remote terminals (`machine/tN`) are answered by the
-supervisor on their own machine, so install herdr-max there too; the local
+supervisor on their own machine (`./setup remote <machine>`); the local
 supervisor skips them unless `HERDR_ACCEPT_REMOTE=1`.
 
 The supervisor also follows `hc events`. While that stream is live, an armed
