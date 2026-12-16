@@ -40,6 +40,7 @@ One script, safe to re-run. It checks each piece and only changes what is missin
 | `terminal-max` CLI in `~/.local/bin` (the ctrl-a menu as shell commands) | `./setup` on this machine, not on remotes |
 | herdr TUI plugin `terminal-max` + default keys in `~/.config/herdr/config.toml` | herdr TUI is installed and its server is running (optional) |
 | Herdr app mods, keys and layout `main-terminal-max` | Herdr window is open |
+| Rex `ctrl+a` keys and Terminal Max actions in `~/.config/rex/init.lua` | a Rex server is running |
 
 Keys already bound to something else are left alone and reported. Earlier installs
 of herdr-accept-tool, herdr-ids and herdr-claude-launcher are migrated (armed panes,
@@ -355,12 +356,50 @@ changes in Claude Code or Antigravity may need the regexes in
 `accept/herdr_accept_tool.py` updated; sample screens live in
 `accept/tests/test_parse.py` and `accept/tests/test_antigravity.py`.
 
+## Rex
+
+[Rex](https://www.superlogical.com/rex) runs no Herdr mods; its extension point is Lua in
+`~/.config/rex/init.lua`. `./setup` links `~/.config/rex/terminal_max` to
+`rex/terminal_max/` in this checkout, adds one marked block that runs
+`require("terminal_max")`, and runs `rex config reload`. It asks the running server for
+its keymap first and changes nothing when one of the keys below is bound to something
+else. `init.lua` is copied once to `init.lua.terminal-max-backup`. `./setup uninstall`
+removes the block and the link.
+
+The keys follow the Herdr prefix menu (`rex/terminal_max/bindings.json`):
+
+| `ctrl+a` then | does |
+|---|---|
+| `t` / `T` / `X` | new tab / rename tab / close tab |
+| `1`-`9` | go to tab N |
+| `v` / `h` | split right / split down |
+| `x` / `z` | close pane / zoom pane |
+| arrows | focus pane |
+| `H` `J` `K` `L` | move the pane (Rex moves it; Herdr swaps) |
+| `N` / `W` / `D` | new / rename / close session (a Herdr space) |
+| `w` / `g` | change session |
+| `s` / `b` | settings / sidebar |
+| `c` | new Claude tab: type the tab + session name, pick `claude`, `clj`, `cls` or `cld`; the window starts in the focused pane's folder |
+| `i` | ids of the focused pane (session, window, block, client, agent, state, pwd): choose one to copy it, `All` for `label=value` pairs, `Go to…` to focus a typed id |
+| `o` | open a file path shown in the pane (with `:line` or `:line:col`) in the session's Neovim, or in a new `editor` window when none runs; several paths: pick one |
+| `G` | new git worktree for a typed branch in `~/.herdr/worktrees/<repo>/<branch>` (the Herdr dialog's folder), opened in a new window |
+| `?` | every key above in a list; choosing one runs it |
+| `ctrl+a` | sends `ctrl+a` to the program |
+
+`c`, `i`, `o`, `G` and `?` are also in the command palette under **Terminal Max**.
+`o` reads the screen and 200 lines above it. Not ported yet: auto-accept, Claude
+restore and the pane header (the plan for those is `docs/plans/rex-port-batch-2.md`);
+Cmd-click on a file link opens it in the system app, since Rex sends no click event.
+`o` does not support sessions on another host yet, and `i` copies with `pbcopy` on the
+machine whose Rex config runs the action.
+
 ## Tests
 
 ```bash
 (cd accept && python3 -m unittest discover -s tests -v)
 python3 -m unittest discover -s tests -v
 node --test accept/tests/js/*.mjs claude/tests/js/*.mjs ids/tests/js/*.mjs nvim/tests/js/*.mjs
+rex do rex/tests/run.lua    # the Rex Lua, in Rex's own Lua
 ```
 
 ## License

@@ -116,7 +116,7 @@ def conflicts(keymap: dict, wanted: List[dict]) -> List[str]:
 
 
 def read_keymap() -> dict:
-    result = subprocess.run(["rex", "keymap", "--json"], capture_output=True, text=True, timeout=30)
+    result = subprocess.run(["rex", "keymap", "--json", "--autostart=false"], capture_output=True, text=True, timeout=30)
     if result.returncode != 0 and not result.stdout.strip():
         raise RuntimeError("rex keymap: " + (result.stderr.strip() or "exit %d" % result.returncode))
     return json.loads(result.stdout)

@@ -10,8 +10,9 @@
 #
 # "Everything that applies" means: the auto-accept supervisor (launchd / systemd), the
 # terminal-max-accept CLI, the terminal-max CLI (the ctrl-a menu as shell commands), the
-# herdr TUI plugin and keys (when the herdr server is running), and the Herdr app mods,
-# keys and layout (when the Herdr window is open). Installs of
+# herdr TUI plugin and keys (when the herdr server is running), the Herdr app mods,
+# keys and layout (when the Herdr window is open), and the Rex ctrl+a keys and
+# Terminal Max actions (when a Rex server is running). Installs of
 # herdr-accept-tool, herdr-ids and herdr-claude-launcher are migrated and removed, and so
 # is an install from before the rename to terminal-max (herdr-max): its state is copied,
 # its supervisor, CLI, plugin, mods, keys and layout are replaced by the new names.
@@ -35,6 +36,7 @@ old_label="dev.kuzco77.herdr-max-supervisor"
 tui_config="$HOME/.config/herdr/config.toml"
 tui_plugin_state="$HOME/.local/state/herdr/plugins"
 app_home="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
+rex_init="${REX_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/rex/init.lua}"
 remote_dir='$HOME/.local/share/terminal-max'
 legacy_plugins=(herdr-ids herdr-accept-tool herdr-claude-launcher herdr-max)
 legacy_mods=(accept-header ids claude-launcher)
@@ -173,6 +175,35 @@ for p in json.load(sys.stdin)["result"]["plugins"]:
     if p["plugin_id"] == sys.argv[1]:
         print(p.get("plugin_root", ""))
 ' "$1" 2>/dev/null || true
+}
+
+# --- Rex -------------------------------------------------------------------------
+
+# Never starts a Rex server: setup only changes the config of one that is running.
+rex_server_up() { command -v rex >/dev/null && rex keymap --json --autostart=false >/dev/null 2>&1; }
+
+install_rex() {
+  if ! command -v rex >/dev/null; then
+    skip "Rex not installed; skipped its keys (optional)"
+    return 0
+  fi
+  if ! rex_server_up; then
+    skip "Rex server not running; skipped its keys (open Rex and re-run ./setup)"
+    return 0
+  fi
+  local output
+  if ! output="$(python3 "$repo/scripts/rex_config.py" install "$rex_init" "$repo/rex/terminal_max" 2>&1)"; then
+    warn "Rex keys not installed:"
+    printf '%s\n' "$output" | sed 's/^/    /' >&2
+    return 0
+  fi
+  [ -z "$output" ] || printf '%s\n' "$output" | sed 's/^/    /'
+  if ! output="$(rex config reload 2>&1)"; then
+    warn "rex config reload reported errors in $rex_init:"
+    printf '%s\n' "$output" | grep -iE 'error|warn' | sed 's/^/    /' >&2
+    return 0
+  fi
+  ok "Rex: ctrl+a keys and Terminal Max actions loaded from $rex_init"
 }
 
 install_tui() {
@@ -352,6 +383,9 @@ status_local() {
   else
     printf '  tui plugin   herdr not running\n'
   fi
+  if command -v rex >/dev/null; then
+    printf '  rex          %s\n' "$(python3 "$repo/scripts/rex_config.py" installed "$rex_init" && echo "loaded from $rex_init" || echo "not installed")"
+  fi
   if [ -d "$app_home/mods" ]; then
     printf '  app mods     %s\n' "$(cd "$app_home/mods" && ls -d terminal-max-* 2>/dev/null | tr '\n' ' ' | grep . || echo "none")"
   fi
@@ -385,6 +419,13 @@ uninstall() {
     herdr plugin unlink terminal-max >/dev/null
     ok "unlinked TUI plugin (key bindings in $tui_config left as they are)"
   fi
+  if python3 "$repo/scripts/rex_config.py" installed "$rex_init" || [ -L "$(dirname "$rex_init")/terminal_max" ]; then
+    python3 "$repo/scripts/rex_config.py" uninstall "$rex_init" >/dev/null
+    if rex_server_up; then
+      rex config reload >/dev/null 2>&1 || true
+    fi
+    ok "removed the terminal-max block and link from $rex_init"
+  fi
   bash "$repo/accept/scripts/install-supervisor.sh" --uninstall >/dev/null
   ok "removed supervisor"
   local link
@@ -417,6 +458,7 @@ setup_all() {
   install_menu_cli
   install_tui
   install_app
+  install_rex
   step "done. ./setup status shows what is installed; ./setup remote --all sets up your hc machines"
 }
 

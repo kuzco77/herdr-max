@@ -117,6 +117,14 @@ class ConflictTest(unittest.TestCase):
         self.assertEqual(rc.conflicts(km, self.wanted), ["ctrl+a>c is a Lua function (init.lua:3)"])
 
 
+class ReadKeymapTest(unittest.TestCase):
+    def test_does_not_start_a_rex_server(self) -> None:
+        done = mock.Mock(returncode=0, stdout='{"bindings": []}', stderr="")
+        with mock.patch.object(rc.subprocess, "run", return_value=done) as run:
+            self.assertEqual(rc.read_keymap(), {"bindings": []})
+        self.assertIn("--autostart=false", run.call_args[0][0])
+
+
 class InstallTest(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
