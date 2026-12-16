@@ -50,7 +50,7 @@ targets.
 
 ### State
 
-New file `~/.local/state/herdr-max/accept/rex_armed.json`, same `Armed` record as
+New file `~/.local/state/terminal-max/accept/rex_armed.json`, same `Armed` record as
 `armed.json` (pane_id = full Rex block id, `label_before`, `mode`, `ttl`). A separate
 file keeps `TuiSource`, which treats every `armed.json` key as a herdr pane, unchanged.
 Functions in `accept_state.py` take the file path, defaulting to `STATE_FILE`.
@@ -84,7 +84,7 @@ Target syntax for the CLI and `resolve_target`: `rex:<block_id>`, next to the ex
   `off` act on `rex:$REX_BLOCK`; `Y` (off-all) also clears `rex_armed.json`. The error
   message names both variables when neither is set.
 - `toggle.py`: `rex:` targets read and write `rex_armed.json` and set the label.
-- Rex keys and palette (batch 1 Lua module, `rex/herdr_max/accept.lua`): actions call
+- Rex keys and palette (batch 1 Lua module, `rex/terminal_max/accept.lua`): actions call
   `rex.exec{"python3", REPO .. "/accept/scripts/toggle.py", ACTION, "rex:" .. ctx.block_id}`.
   Bound to `ctrl+a>y`, `ctrl+a>u`, `ctrl+a>shift+y`; category `Herdr Max`.
 
@@ -112,7 +112,7 @@ nothing. File reads only, no network; target under 50 ms.
 
 ### Claude restore (`ctrl+a r`)
 
-Rex action in `rex/herdr_max/restore.lua`:
+Rex action in `rex/terminal_max/restore.lua`:
 
 1. `session.view` for windows and blocks; a window is a candidate when its label is a
    Claude session name and none of its blocks runs Claude (`process` foreground, or a
@@ -141,7 +141,7 @@ another key.
 | `accept/scripts/supervisor.py` | `RexSource` |
 | `accept/scripts/toggle.py` | `rex:` targets |
 | `scripts/terminal_max.py` | `REX_BLOCK` fallback, `statusline` subcommand |
-| `rex/herdr_max/accept.lua`, `rex/herdr_max/restore.lua` (new) | Rex actions and keys |
+| `rex/terminal_max/accept.lua`, `rex/terminal_max/restore.lua` (new) | Rex actions and keys |
 | `setup` | status line install, Rex keys |
 | tests | `accept/tests/test_rex.py`, `accept/tests/test_rex_events.py`, `tests/test_terminal_max_statusline.py`, Lua tests for restore candidates |
 | `README.md` | Rex auto-accept and status line |
