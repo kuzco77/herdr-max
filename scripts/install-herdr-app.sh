@@ -24,8 +24,7 @@
 # $state_dir/herdr-app-prev-layout; uninstall switches back to it (else main).
 # keys.json is copied once to keys.json.herdr-max-backup before the first edit.
 #
-# --uninstall first disarms every armed herdr-core terminal (local and remote),
-# because the supervisor keeps answering them after the mod and keys are gone.
+# --uninstall first disarms every armed herdr-core terminal (local and remote).
 # If one cannot be disarmed it exits 1 and removes nothing.
 set -euo pipefail
 
