@@ -14,6 +14,13 @@ t.test("shipped bindings load from bindings.json", function()
   t.eq(list[2], { key = "ctrl+a>t", title = "New tab", action = "client.tab.new" })
 end)
 
+t.test("auto-accept keys are bound like the Herdr menu", function()
+  local list = prefix.load()
+  t.eq(prefix.find(list, "ctrl+a>y").action, "terminal_max_accept")
+  t.eq(prefix.find(list, "ctrl+a>u").action, "terminal_max_accept_permissions")
+  t.eq(prefix.find(list, "ctrl+a>shift+y").action, "terminal_max_accept_off_all")
+end)
+
 t.test("display_key reads like the Herdr prefix menu", function()
   t.eq(prefix.display_key("ctrl+a>t"), "t")
   t.eq(prefix.display_key("ctrl+a>shift+t"), "T")

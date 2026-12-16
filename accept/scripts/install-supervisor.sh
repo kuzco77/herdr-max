@@ -77,6 +77,11 @@ herdr_bin="$(command -v herdr || true)"
 hc_bin="$(command -v hc || command -v herdr-core || true)"
 [ -n "$herdr_bin" ] || [ -n "$hc_bin" ] || die "hc (herdr-core) not found in ~/.local/bin or PATH. Open the Herdr app once so it installs hc, then run this again. (The herdr TUI is not needed.)"
 [ -n "$hc_bin" ] || echo "note: no hc/herdr-core binary; only herdr TUI panes will be answered" >&2
+# The Rex CLI, for Rex panes armed with ctrl+a y / u. On a Mac it lives inside the Rex
+# Server app, which no service PATH has.
+rex_mac_bin="$HOME/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex"
+rex_bin="$(command -v rex || true)"
+[ -n "$rex_bin" ] || { [ -x "$rex_mac_bin" ] && rex_bin="$rex_mac_bin"; } || true
 
 service_path="$HOME/.local/bin:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin"
 mkdir -p "$state_dir"
@@ -85,6 +90,7 @@ install_launchd() {
   local env_entries=""
   [ -n "$herdr_bin" ] && env_entries+="<key>HERDR_BIN_PATH</key><string>$herdr_bin</string>"
   [ -n "$hc_bin" ] && env_entries+="<key>HERDR_CORE_BIN</key><string>$hc_bin</string>"
+  [ -n "$rex_bin" ] && env_entries+="<key>REX_BIN</key><string>$rex_bin</string>"
   mkdir -p "$(dirname "$plist")"
   cat >"$plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -123,6 +129,7 @@ install_systemd() {
   local env_lines=""
   [ -n "$herdr_bin" ] && env_lines+="Environment=HERDR_BIN_PATH=$herdr_bin"$'\n'
   [ -n "$hc_bin" ] && env_lines+="Environment=HERDR_CORE_BIN=$hc_bin"$'\n'
+  [ -n "$rex_bin" ] && env_lines+="Environment=\"REX_BIN=$rex_bin\""$'\n'
   mkdir -p "$(dirname "$unit_file")"
   cat >"$unit_file" <<UNIT
 [Unit]

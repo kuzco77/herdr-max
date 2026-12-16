@@ -383,13 +383,25 @@ The keys follow the Herdr prefix menu (`rex/terminal_max/bindings.json`):
 | `c` | new Claude tab: type the tab + session name, pick `claude`, `clj`, `cls` or `cld`; the window starts in the focused pane's folder |
 | `i` | ids of the focused pane (session, window, block, client, agent, state, pwd): choose one to copy it, `All` for `label=value` pairs, `Go to…` to focus a typed id |
 | `o` | open a file path shown in the pane (with `:line` or `:line:col`) in the session's Neovim, or in a new `editor` window when none runs; several paths: pick one |
+| `y` / `u` | auto-accept on this pane: toggle every dialog `⚡` / permission prompts only `🔐`; the pane label gets the marker |
+| `Y` | auto-accept off on every Rex pane and Herdr terminal |
 | `G` | new git worktree for a typed branch in `~/.herdr/worktrees/<repo>/<branch>` (the Herdr dialog's folder), opened in a new window |
 | `?` | every key above in a list; choosing one runs it |
 | `ctrl+a` | sends `ctrl+a` to the program |
 
-`c`, `i`, `o`, `G` and `?` are also in the command palette under **Terminal Max**.
-`o` reads the screen and 200 lines above it. Not ported yet: auto-accept, Claude
-restore and the pane header (the plan for those is `docs/plans/rex-port-batch-2.md`);
+`c`, `i`, `o`, `G`, `?`, `y`, `u` and `Y` are also in the command palette under
+**Terminal Max**.
+
+Auto-accept in Rex: `y` / `u` run `terminal-max accept|permissions rex:<block>` (so
+`terminal-max y|u|off|Y` inside a Rex pane does the same), which records the block in
+`~/.local/state/terminal-max/accept/rex_armed.json` and puts `⚡ ` / `🔐 ` in front of
+the block label (restored on disarm, TTL expiry or close). The supervisor answers Rex
+panes as a third source next to the herdr TUI and herdr-core: it reads the screen as
+the last rows of the block's output and presses keys with `rex send-key`. Rex panes are
+polled every second while armed (no Rex event stream yet). `./setup` gives the
+supervisor the Rex CLI's path (`REX_BIN`).
+`o` reads the screen and 200 lines above it. Not ported yet: Claude restore,
+the auto-accept marker in Claude's status line, and the pane header (the plan for those is `docs/plans/rex-port-batch-2.md`);
 Cmd-click on a file link opens it in the system app, since Rex sends no click event.
 `o` and `G` do not support sessions on another host yet, and `i` copies with `pbcopy` on the
 machine whose Rex config runs the action.
