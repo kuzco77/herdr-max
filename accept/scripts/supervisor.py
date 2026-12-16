@@ -176,7 +176,8 @@ class RexSource:
 
     Polled: each armed block is asked for its foreground process, which also tells
     whether it still exists. Rex being unreachable raises, so the source backs off and
-    rex_armed.json is left as it is.
+    rex_armed.json is left as it is. A block with Rex's default label shows its title
+    in the header; its marked label follows the title (renamed only when it changed).
     """
 
     name = "rex"
@@ -184,9 +185,21 @@ class RexSource:
 
     def __init__(self) -> None:
         self.backend: Backend = RexBackend()
+        self.labels: Dict[str, str] = {}
 
     def agent_state(self, record: Optional[dict]) -> Optional[str]:
         return rex_api.agent_state(record)
+
+    def follow_title(self, block: str, entry: state.Armed) -> None:
+        if not rex_api.is_default_label(entry.label_before):
+            return
+        try:
+            wanted = rex_api.marked(entry.label_before, entry.mode, rex_api.title(block))
+            if self.labels.get(block) != wanted:
+                rex_api.rename(block, wanted)
+                self.labels[block] = wanted
+        except HerdrError as error:
+            log("%s label not updated: %s" % (block, error))
 
     def snapshot(self) -> Snapshot:
         armed = rex_api.armed()
@@ -197,9 +210,12 @@ class RexSource:
             except HerdrError as error:
                 if not rex_api.is_missing(error):
                     raise
+                continue
+            self.follow_title(block, armed[block])
         return armed, live, lambda block: rex_api.process_name(live.get(block))
 
     def disarm(self, target: str, reason: str, live: bool) -> None:
+        self.labels.pop(target, None)
         if live:
             rex_api.disarm(target)
         else:

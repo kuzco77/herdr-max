@@ -3,14 +3,18 @@ calls the supervisor's RexSource needs.
 
 A Rex block (`block:01a2…`) is armed by an entry in rex_armed.json (the same Armed
 record as armed.json, keyed by the full block id) and a `⚡ ` / `🔐 ` prefix on the
-block label, which the Rex app shows in the pane header. Disarming restores the label
-from before the first arm. Everything goes through the rex CLI (run_rex).
+block label, which the Rex app shows in the pane header. The header shows the terminal
+title while the label is Rex's default (`shell`), and a set label would hide it, so a
+pane with the default label is marked as `⚡ <title>`, kept up to date by the
+supervisor. Disarming restores the label from before the first arm. Everything goes
+through the rex CLI (run_rex).
 """
 
 from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -23,6 +27,8 @@ import accept_state as state  # noqa: E402
 from herdr_accept_tool import HerdrError, run_rex  # noqa: E402
 
 STATE = state.REX_STATE_FILE
+# Labels Rex gives a block itself: the shell flavor's, and the one made from its id.
+DEFAULT_LABEL = re.compile(r"^(shell|Block [0-9a-f]{8})$")
 
 
 def is_missing(error: HerdrError) -> bool:
@@ -48,6 +54,21 @@ def label(block: str) -> Optional[str]:
 
 def rename(block: str, text: Optional[str]) -> None:
     run_rex(["block", "rename", block, text or ""])
+
+
+def is_default_label(text: Optional[str]) -> bool:
+    return not text or bool(DEFAULT_LABEL.match(text))
+
+
+def title(block: str) -> str:
+    return str(_json(run_rex(["block", "call", "-b", block, "title", "{}"])).get("title") or "").strip()
+
+
+def marked(label_before: Optional[str], mode: str, title_text: str = "") -> str:
+    """The armed label: the marker in front of the user's own label, or in front of the
+    terminal title when the label is Rex's default."""
+    base = title_text if is_default_label(label_before) and title_text else label_before
+    return state.marked_label(base, "agent", mode)
 
 
 def process(block: str) -> dict:
@@ -97,7 +118,7 @@ def arm(block: str, mode: str) -> state.Armed:
         mode=mode,
     )
     state.arm_pane(entry, STATE)
-    rename(block, state.marked_label(label_before, "agent", mode))
+    rename(block, marked(label_before, mode, title(block) if is_default_label(label_before) else ""))
     return entry
 
 

@@ -54,6 +54,8 @@ class FakeRex:
             block = self._block(block_id)
             if method == "process":
                 return json.dumps({"foreground": {"pid": 7, "name": "2.1.348", "argv0": block["argv0"], "cwd": "/r"}})
+            if method == "title":
+                return json.dumps({"title": block.get("title", "")})
             if method == "program_status":
                 return json.dumps({"records": block.get("records", [])})
             if method == "size":
@@ -184,6 +186,64 @@ class RexStateTest(unittest.TestCase):
             rex_api.arm(other, MODE_PERMISSIONS)
             self.assertEqual(sorted(rex_api.disarm_all()), sorted([BLOCK, other]))
         self.assertEqual((fake.blocks[BLOCK]["label"], fake.blocks[other]["label"]), ("a", "b"))
+
+
+class RexTitleLabelTest(unittest.TestCase):
+    """Rex shows a pane's terminal title in its header while the label is the default
+    `shell`; a marked label would hide it, so the marker goes in front of the title."""
+
+    def setUp(self) -> None:
+        if state.REX_STATE_FILE.exists():
+            state.REX_STATE_FILE.unlink()
+
+    def test_default_label_is_marked_with_the_title(self) -> None:
+        fake = FakeRex(blocks={BLOCK: {"label": "shell", "argv0": "claude", "title": "fix login"}})
+        with mock.patch("rex_api.run_rex", side_effect=fake):
+            entry = rex_api.arm(BLOCK, MODE_ALL)
+            self.assertEqual(fake.blocks[BLOCK]["label"], "⚡ fix login")
+            self.assertEqual(entry.label_before, "shell")
+            rex_api.disarm(BLOCK)
+        self.assertEqual(fake.blocks[BLOCK]["label"], "shell")
+
+    def test_own_label_wins_over_the_title(self) -> None:
+        fake = FakeRex(blocks={BLOCK: {"label": "api", "argv0": "claude", "title": "fix login"}})
+        with mock.patch("rex_api.run_rex", side_effect=fake):
+            rex_api.arm(BLOCK, MODE_PERMISSIONS)
+        self.assertEqual(fake.blocks[BLOCK]["label"], "🔐 api")
+
+    def test_no_title_keeps_the_default_label(self) -> None:
+        fake = FakeRex(blocks={BLOCK: {"label": "shell", "argv0": "claude", "title": ""}})
+        with mock.patch("rex_api.run_rex", side_effect=fake):
+            rex_api.arm(BLOCK, MODE_ALL)
+        self.assertEqual(fake.blocks[BLOCK]["label"], "⚡ shell")
+
+    def test_block_id_default_counts_as_default(self) -> None:
+        self.assertTrue(rex_api.is_default_label("Block aa4b1364"))
+        self.assertTrue(rex_api.is_default_label("shell"))
+        self.assertTrue(rex_api.is_default_label(None))
+        self.assertFalse(rex_api.is_default_label("my shell"))
+
+    def test_supervisor_follows_title_changes(self) -> None:
+        fake = FakeRex(blocks={BLOCK: {"label": "shell", "argv0": "claude", "title": "one"}})
+        with mock.patch("rex_api.run_rex", side_effect=fake):
+            rex_api.arm(BLOCK, MODE_ALL)
+            source = supervisor.RexSource()
+            source.snapshot()
+            renames = [c for c in fake.calls if c[:2] == ["block", "rename"]]
+            fake.blocks[BLOCK]["title"] = "two"
+            source.snapshot()
+            source.snapshot()
+        after = [c for c in fake.calls if c[:2] == ["block", "rename"]]
+        self.assertEqual(fake.blocks[BLOCK]["label"], "⚡ two")
+        self.assertEqual(len(after) - len(renames), 1, "renamed once for the change, not every cycle")
+
+    def test_supervisor_leaves_own_labels_alone(self) -> None:
+        fake = FakeRex(blocks={BLOCK: {"label": "api", "argv0": "claude", "title": "one"}})
+        with mock.patch("rex_api.run_rex", side_effect=fake):
+            rex_api.arm(BLOCK, MODE_ALL)
+            before = len(fake.calls)
+            supervisor.RexSource().snapshot()
+        self.assertFalse([c for c in fake.calls[before:] if c[:2] in (["block", "rename"], ["block", "call"]) and "title" in c])
 
 
 class RexSourceTest(unittest.TestCase):
