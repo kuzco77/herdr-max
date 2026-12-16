@@ -27,9 +27,11 @@ the ones on `main`.
 | Claude Code rewrites the terminal title, so a marker in the title would not stay | observed |
 | `rex send-key` accepts `enter`, `up`, `down`, `tab`, `space`, `escape`, letters, digits | `rex send-key --help` |
 | A Rex terminal exports `REX_BLOCK`; child processes (Claude's status line command) inherit it | Rex docs, `REX_BLOCK` in this pane |
+| The Mac app shows the block label in the pane header, after the program icon; the sidebar lists window labels only, not block labels | `rex block rename BLOCK '🔐 label-test'`, viewed from the Mac app on the Mac Mini (2026-12-16) |
+| The block label stays while Claude Code starts and sets its own title | same test pane, `claude` started in it |
+| `🔐`, `⚡︎`, `◆`, `●`, `[perm]` and `⏻` all render in the header; header text looks soft on the Mac Mini for Rex's own titles too, so the glyph choice does not matter. Markers stay `⚡ ` / `🔐 ` | same test |
 
-To verify during step 1: that the Mac app shows the block label in the pane header and
-the window's tab, and that `rex block call ... format` with a row limit returns the
+To verify during step 1: that `rex block call ... format` with a row limit returns the
 visible screen only.
 
 ## Scope
@@ -148,7 +150,7 @@ another key.
 
 ## Order
 
-1. Verify the two open facts above (label display, visible-screen read).
+1. Verify the open fact above (visible-screen read).
 2. `RexBackend` and `rex:` targets, test first with a fake `rex` runner.
 3. `rex_armed.json` state, `toggle.py`, `terminal_max.py` fallback; label marker.
 4. `RexSource` with polling, then `rex_events.py`.
