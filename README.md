@@ -37,6 +37,7 @@ One script, safe to re-run. It checks each piece and only changes what is missin
 |---|---|
 | auto-accept supervisor (launchd on macOS, systemd user unit on Linux) | always |
 | `terminal-max-accept` CLI in `~/.local/bin` | always |
+| `terminal-max` CLI in `~/.local/bin` (the ctrl-a menu as shell commands) | `./setup` on this machine, not on remotes |
 | herdr TUI plugin `terminal-max` + default keys in `~/.config/herdr/config.toml` | herdr TUI is installed and its server is running (optional) |
 | Herdr app mods, keys and layout `main-terminal-max` | Herdr window is open |
 
@@ -173,9 +174,10 @@ then removes `main-terminal-max`, the mod links and the keys.
 ### Without the ctrl-a menu: `terminal-max`
 
 The Herdr iOS / iPad app talks to herdr-core directly, so it has no ctrl-a menu and
-runs no mods. `terminal-max` (`scripts/terminal_max.py`) does the terminal-max menu entries from a
-shell in any Herdr terminal, with the same keys. With no argument it shows the menu and
-reads one key; `terminal-max --help` lists the commands:
+runs no mods. `terminal-max` (`scripts/terminal_max.py`, linked into `~/.local/bin` by
+`./setup`) does the terminal-max menu entries from a shell in any Herdr terminal, with
+the same keys. With no argument it shows the menu and reads one key;
+`terminal-max --help` lists the commands:
 
 | key | command | does |
 |---|---|---|
@@ -190,10 +192,11 @@ reads one key; `terminal-max --help` lists the commands:
 | `Y` | `off-all` | auto-accept off on every terminal, remote machines too |
 | | `ls` | agents in this space, with their address |
 
-TERMINAL defaults to the terminal the command runs in. Inside Claude Code, prefix the
-command with `!` (`! terminal-max y`) to arm that Claude. Run from a shell, `y` and `u`
-ask which agent of the space to arm. It uses `hc` and `herdr-app`, so it runs on the
-computer that shows the Herdr window, with the window open.
+TERMINAL defaults to the terminal the command runs in (`$HC_TERMINAL_ID`). Inside
+Claude Code, prefix the command with `!` (`! terminal-max y`) to arm that Claude. Run
+from a shell, `y` and `u` ask which agent of the space to arm. It uses `hc` and
+`herdr-app`, so it runs on the computer that shows the Herdr window, with the window
+open; `./setup remote` does not install it.
 
 ## claude
 

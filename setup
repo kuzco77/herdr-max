@@ -9,8 +9,9 @@
 #   ./setup uninstall              remove terminal-max from this machine (keeps config backups)
 #
 # "Everything that applies" means: the auto-accept supervisor (launchd / systemd), the
-# terminal-max-accept CLI, the herdr TUI plugin and keys (when the herdr server is running),
-# and the Herdr app mods, keys and layout (when the Herdr window is open). Installs of
+# terminal-max-accept CLI, the terminal-max CLI (the ctrl-a menu as shell commands), the
+# herdr TUI plugin and keys (when the herdr server is running), and the Herdr app mods,
+# keys and layout (when the Herdr window is open). Installs of
 # herdr-accept-tool, herdr-ids and herdr-claude-launcher are migrated and removed, and so
 # is an install from before the rename to terminal-max (herdr-max): its state is copied,
 # its supervisor, CLI, plugin, mods, keys and layout are replaced by the new names.
@@ -29,6 +30,7 @@ unit="terminal-max-supervisor.service"
 cli_link="$HOME/.local/bin/terminal-max-accept"
 legacy_cli_link="$HOME/.local/bin/herdr-accept-tool"
 old_cli_link="$HOME/.local/bin/herdr-max-accept"
+menu_link="$HOME/.local/bin/terminal-max"
 old_label="dev.kuzco77.herdr-max-supervisor"
 tui_config="$HOME/.config/herdr/config.toml"
 tui_plugin_state="$HOME/.local/state/herdr/plugins"
@@ -146,6 +148,14 @@ install_cli() {
   mkdir -p "$(dirname "$cli_link")"
   ln -sfn "$repo/accept/herdr_accept_tool.py" "$cli_link"
   ok "CLI terminal-max-accept -> $repo/accept/herdr_accept_tool.py"
+}
+
+# The ctrl-a menu as shell commands. It drives the Herdr window (herdr-app), so only
+# the computer that shows the window gets it, not `./setup node` on a remote.
+install_menu_cli() {
+  mkdir -p "$(dirname "$menu_link")"
+  ln -sfn "$repo/scripts/terminal_max.py" "$menu_link"
+  ok "CLI terminal-max -> $repo/scripts/terminal_max.py"
 }
 
 # --- herdr TUI ------------------------------------------------------------------
@@ -335,6 +345,7 @@ status_local() {
     printf '  heartbeat    %ss ago\n' "$age"
   fi
   printf '  cli          %s\n' "$( [ -L "$cli_link" ] && readlink "$cli_link" || echo "not installed")"
+  printf '  menu cli     %s\n' "$( [ -L "$menu_link" ] && readlink "$menu_link" || echo "not installed")"
   if tui_server_up; then
     root="$(plugin_root terminal-max)"
     printf '  tui plugin   %s\n' "${root:-not linked}"
@@ -383,6 +394,10 @@ uninstall() {
       ok "removed CLI $(basename "$link")"
     fi
   done
+  if [ -L "$menu_link" ] && [ "$(basename "$(readlink "$menu_link")")" = "terminal_max.py" ]; then
+    rm "$menu_link"
+    ok "removed CLI terminal-max"
+  fi
   skip "state in $state_dir kept"
 }
 
@@ -399,6 +414,7 @@ setup_node() {
 
 setup_all() {
   setup_node
+  install_menu_cli
   install_tui
   install_app
   step "done. ./setup status shows what is installed; ./setup remote --all sets up your hc machines"
@@ -410,6 +426,6 @@ case "${1:-}" in
   remote) shift; remote "$@" ;;
   status) shift; status "$@" ;;
   uninstall) uninstall ;;
-  -h|--help|help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' ;;
+  -h|--help|help) awk 'NR > 1 && !/^#/ { exit } NR > 1 { sub(/^# ?/, ""); print }' "$0" ;;
   *) die "unknown command '$1' (see ./setup --help)" ;;
 esac
