@@ -24,6 +24,9 @@ bash ~/Developer/Personal/herdr-max/scripts/install-herdr-app.sh
 
 # CLI for one-off auto-accept from any pane
 ln -s ~/Developer/Personal/herdr-max/accept/herdr_accept_tool.py ~/.local/bin/herdr-max-accept
+
+# the ctrl-a menu as shell commands, for the iOS / iPad app and SSH
+ln -s ~/Developer/Personal/herdr-max/scripts/herdr_max.py ~/.local/bin/herdr-max
 ```
 
 Requirements: Python 3.9+ (stdlib only), `herdr` on `PATH`, `herdr-app` and `hc`
@@ -142,6 +145,31 @@ before the switch is saved in `~/.local/state/herdr-max/accept/herdr-app-prev-la
 `--uninstall` first disarms every armed herdr-core terminal (it exits 1 and
 removes nothing if one cannot be disarmed), switches back to the saved layout,
 then removes `main-herdr-max`, the mod links and the keys.
+
+### Without the ctrl-a menu: `herdr-max`
+
+The Herdr iOS / iPad app talks to herdr-core directly, so it has no ctrl-a menu and
+runs no mods. `herdr-max` (`scripts/herdr_max.py`) does the herdr-max menu entries from a
+shell in any Herdr terminal, with the same keys. With no argument it shows the menu and
+reads one key; `herdr-max --help` lists the commands:
+
+| key | command | does |
+|---|---|---|
+| `c` | `claude [ACCOUNT] [NAME]` | new tab in this space running `ACCOUNT -n NAME` (named like the session, so restore finds it) |
+| `r` | `restore [all\|tab]` | resume Claude in named tabs whose Claude is gone; no argument lists them, then asks |
+| `v` | `split-right [TERMINAL]` | split the pane right (side by side); the new shell starts in its folder |
+| `h` | `split-down [TERMINAL]` | split the pane down (stacked); the new shell starts in its folder |
+| `i` | `ids [TERMINAL]` | space, tab, pane, terminal, agent, status and folder ids |
+| `y` | `accept [TERMINAL]` | toggle auto-accept, every dialog `⚡` |
+| `u` | `permissions [TERMINAL]` | toggle auto-accept, permission prompts only `🔐` |
+| | `off [TERMINAL]` | auto-accept off |
+| `Y` | `off-all` | auto-accept off on every terminal, remote machines too |
+| | `ls` | agents in this space, with their address |
+
+TERMINAL defaults to the terminal the command runs in. Inside Claude Code, prefix the
+command with `!` (`! herdr-max y`) to arm that Claude. Run from a shell, `y` and `u`
+ask which agent of the space to arm. It uses `hc` and `herdr-app`, so it runs on the
+computer that shows the Herdr window, with the window open.
 
 ## claude
 
