@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -23,6 +25,7 @@ sys.path.insert(0, str(REPO / "accept" / "scripts"))
 sys.path.insert(0, str(REPO / "claude" / "herdr-app" / "terminal-max-claude-restore"))
 
 import accept_state  # noqa: E402
+import rex_api  # noqa: E402
 import sessions  # noqa: E402
 
 MODE_ALL = accept_state.MODE_ALL
@@ -35,6 +38,7 @@ ACCOUNTS = ["claude", "clj", "cls", "cld"]
 DEFAULT_TAB_NAME = "claude"
 CLAUDE_APP = "claude-code"
 SHELLS = {"zsh", "bash", "sh", "fish", "dash", "ksh", "nu"}
+REX_PREFIX = "rex:"
 
 HELP = """\
 terminal-max: the ctrl-a menu of the Herdr app, from a shell.
@@ -54,10 +58,16 @@ usage: terminal-max                       menu: press one of the keys below
      off [TERMINAL]            auto-accept off
   Y, off-all                   auto-accept off on every terminal, remote machines too
      ls                        agents in this space, with their TERMINAL address
+     statusline-install [--wrap]  set Claude Code's statusLine (~/.claude/settings.json)
+                               to this; with --wrap, wrap the one set now
+     statusline [--wrap CMD]   for Claude Code's status line: ⚡ auto-accept / 🔐 permissions
+                               when this terminal is armed; --wrap runs CMD (an existing
+                               status line) with the same input and prints the marker first
   -h, --help                   this help
 
 TERMINAL defaults to the terminal the command runs in. Inside Claude Code, prefix a
-command with `!` (`! terminal-max y`) to act on that Claude.
+command with `!` (`! terminal-max y`) to act on that Claude. In a Rex pane, y, u, off
+and Y act on the pane (rex:$REX_BLOCK); TERMINAL can also be rex:block:….
 """
 
 
@@ -279,6 +289,16 @@ def self_terminal() -> Optional[str]:
     return os.environ.get("HC_TERMINAL_ID") or None
 
 
+def self_target() -> Optional[str]:
+    """This terminal for auto-accept: herdr-core's, else this Rex pane's (rex:block:…)."""
+    block = os.environ.get("REX_BLOCK")
+    return self_terminal() or (REX_PREFIX + block if block else None)
+
+
+def rex_block(address: str) -> Optional[str]:
+    return address[len(REX_PREFIX):] if address.startswith(REX_PREFIX) else None
+
+
 def agents_in(space: dict) -> List[Tuple[str, dict]]:
     """("tab N name", entry) of each agent terminal in `space`."""
     rows = []
@@ -338,8 +358,10 @@ def pick_agent() -> Optional[str]:
 def resolve_target(args: Sequence[str]) -> Optional[str]:
     if args:
         return args[0][len("core:"):] if args[0].startswith("core:") else args[0]
-    me = _require_self()
-    if not interactive():
+    me = self_target()
+    if not me:
+        raise HerdrError("not inside a Herdr terminal or a Rex pane ($HC_TERMINAL_ID and $REX_BLOCK are unset): pass a TERMINAL")
+    if rex_block(me) or not interactive():
         return me
     record = hc("get", me)
     program = (record.get("foreground") or {}).get("name")
@@ -350,7 +372,13 @@ def resolve_target(args: Sequence[str]) -> Optional[str]:
 
 
 def set_mode(address: str, mode: Optional[str]) -> None:
-    hc(*label_args(address, mode, time.time()))
+    block = rex_block(address)
+    if block and mode:
+        rex_api.arm(block, mode)
+    elif block:
+        rex_api.disarm(block)
+    else:
+        hc(*label_args(address, mode, time.time()))
     if mode:
         line = "auto-accept %s %s: %s" % (MARKERS[mode], accept_state.MODE_TITLES[mode], address)
         if "/" not in address and not accept_state.supervisor_alive():
@@ -367,15 +395,27 @@ def accept_command(command: str) -> Callable[[Sequence[str]], int]:
             return 1
         if command == "off":
             set_mode(address, None)
-        else:
-            set_mode(address, next_mode(mode_of(hc("get", address)), command))
+            return 0
+        block = rex_block(address)
+        current = rex_api.mode_of(block) if block else mode_of(hc("get", address))
+        set_mode(address, next_mode(current, command))
         return 0
 
     return run
 
 
 def cmd_off_all(_args: Sequence[str]) -> int:
-    armed = armed_terminals()
+    """Every armed Rex block, then every armed herdr-core terminal. Without herdr-core
+    installed (Rex only) the Rex part still runs."""
+    armed = [REX_PREFIX + block for block in rex_api.armed()]
+    try:
+        armed += list(armed_terminals())
+    except HerdrError as error:
+        if not str(error).startswith("cannot run hc"):
+            print("herdr-core terminals not checked: %s" % error, file=sys.stderr)
+            for address in armed:
+                set_mode(address, None)
+            return 1
     if not armed:
         print("no armed terminals")
     failed = []
@@ -516,10 +556,107 @@ def split_command(direction: str) -> Callable[[Sequence[str]], int]:
     return run
 
 
+STATUS_TEXT = {MODE_ALL: "⚡ auto-accept", MODE_PERMISSIONS: "🔐 permissions"}
+
+
+def armed_mode_here() -> Optional[str]:
+    """This terminal's auto-accept mode, from files and labels only (a status line runs
+    every few seconds): herdr-core label, herdr TUI armed.json, Rex rex_armed.json."""
+    terminal = self_terminal()
+    if terminal:
+        try:
+            return mode_of(hc("get", terminal, timeout=0.3))
+        except HerdrError:
+            return None
+    pane = os.environ.get("HERDR_PANE_ID")
+    if pane:
+        entry = accept_state.load_state().get(pane)
+        return entry.mode if entry else None
+    block = os.environ.get("REX_BLOCK")
+    return rex_api.mode_of(block) if block else None
+
+
+def cmd_statusline(args: Sequence[str]) -> int:
+    """Claude Code runs this with its status JSON on stdin. Never fails: a status line
+    with an error would hide the wrapped one."""
+    wrapped = args[1] if len(args) >= 2 and args[0] == "--wrap" else None
+    data = sys.stdin.read()
+    marker = STATUS_TEXT.get(armed_mode_here() or "", "")
+    output = ""
+    if wrapped:
+        try:
+            result = subprocess.run(["sh", "-c", wrapped], input=data, capture_output=True, text=True, timeout=10)
+            output = result.stdout if result.returncode == 0 else ""
+        except (OSError, subprocess.TimeoutExpired):
+            output = ""
+    if not marker:
+        sys.stdout.write(output)
+    elif output:
+        sys.stdout.write("%s  %s" % (marker, output))
+    else:
+        sys.stdout.write(marker + "\n")
+    return 0
+
+
+def statusline_command(program: str, current: Optional[str]) -> Optional[str]:
+    """The statusLine command that shows the marker: ours alone, or wrapping the one set
+    now. None when it already runs ours."""
+    if current and "statusline" in current and program in current:
+        return None
+    if not current:
+        return "%s statusline" % program
+    return "%s statusline --wrap %s" % (program, shlex.quote(current))
+
+
+SETTINGS_BACKUP_SUFFIX = ".terminal-max-backup"
+
+
+def install_statusline(path: Path, program: str, wrap: bool) -> Tuple[bool, str]:
+    """Point Claude Code's statusLine at `program statusline`. An existing status line is
+    only wrapped with `wrap`, by editing its command string in place (the rest of the
+    file keeps its formatting); the file is copied once to settings.json.terminal-max-backup
+    before the first change. Returns (changed, message)."""
+    text = path.read_text() if path.exists() else ""
+    try:
+        data = json.loads(text) if text.strip() else {}
+    except ValueError:
+        return False, "%s is not valid JSON; not changed" % path
+    line = data.get("statusLine") if isinstance(data, dict) else None
+    current = line.get("command") if isinstance(line, dict) else None
+    command = statusline_command(program, current)
+    if command is None:
+        return False, "Claude Code's status line already shows the auto-accept marker"
+    if current and not wrap:
+        return False, "Claude Code already has a status line; run `terminal-max statusline-install --wrap` to add the marker in front of it"
+    if current:
+        block = re.search(r'"statusLine"\s*:\s*\{[^{}]*?"command"\s*:\s*(%s)' % re.escape(json.dumps(current)), text)
+        if not block:
+            return False, "could not find the statusLine command in %s; not changed. Set it to: %s" % (path, command)
+        updated = text[:block.start(1)] + json.dumps(command) + text[block.end(1):]
+    else:
+        data = data if isinstance(data, dict) else {}
+        data["statusLine"] = {"type": "command", "command": command, "padding": 0}
+        updated = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    backup = path.with_name(path.name + SETTINGS_BACKUP_SUFFIX)
+    if path.exists() and not backup.exists():
+        shutil.copy2(path, backup)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(updated)
+    return True, "Claude Code's status line now runs: %s" % command
+
+
+def cmd_statusline_install(args: Sequence[str]) -> int:
+    program = str(Path.home() / ".local" / "bin" / "terminal-max")
+    changed, message = install_statusline(Path.home() / ".claude" / "settings.json", program, "--wrap" in args)
+    print(message)
+    return 0
+
+
 def _require_self() -> str:
     me = self_terminal()
     if not me:
-        raise HerdrError("not inside a Herdr terminal ($HC_TERMINAL_ID is unset): pass a TERMINAL")
+        hint = "; in Rex, use the ctrl+a keys (y, u and Y work here)" if os.environ.get("REX_BLOCK") else ""
+        raise HerdrError("not inside a Herdr terminal ($HC_TERMINAL_ID is unset): pass a TERMINAL" + hint)
     return me
 
 
@@ -534,6 +671,8 @@ COMMANDS: Dict[str, Callable[[Sequence[str]], int]] = {
     "ls": cmd_ls,
     "split-right": split_command("right"),
     "split-down": split_command("down"),
+    "statusline": cmd_statusline,
+    "statusline-install": cmd_statusline_install,
 }
 KEYS = {
     "c": "claude",

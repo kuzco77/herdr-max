@@ -33,6 +33,9 @@
   {"key": "ctrl+a>b", "title": "Toggle sidebar", "action": "client.sidebar.toggle"},
   {"key": "ctrl+a>c", "title": "New Claude tab (name + account)", "action": "terminal_max_claude"},
   {"key": "ctrl+a>i", "title": "Ids of this pane", "action": "terminal_max_ids"},
+  {"key": "ctrl+a>y", "title": "Auto-accept: toggle this pane, every dialog ⚡", "action": "terminal_max_accept"},
+  {"key": "ctrl+a>u", "title": "Auto-accept: toggle this pane, permissions only 🔐", "action": "terminal_max_accept_permissions"},
+  {"key": "ctrl+a>shift+y", "title": "Auto-accept: off everywhere (Rex and Herdr)", "action": "terminal_max_accept_off_all"},
   {"key": "ctrl+a>o", "title": "Open a file from this pane in Neovim", "action": "terminal_max_links"},
   {"key": "ctrl+a>shift+g", "title": "New git worktree", "action": "terminal_max_worktree"},
   {"key": "ctrl+a>shift+/", "title": "All ctrl+a keys", "action": "terminal_max_help"}

@@ -2,6 +2,7 @@
 -- actions in the command palette (Claude launcher, ids, open a file in Neovim, new
 -- worktree, key help). Loaded by the block ./setup adds to ~/.config/rex/init.lua.
 
+local accept = require("terminal_max.accept")
 local claude = require("terminal_max.claude")
 local ids = require("terminal_max.ids")
 local links = require("terminal_max.links")
@@ -248,6 +249,33 @@ function actions.terminal_max_worktree(ctx)
   new_window(branch, { cwd = dir })
 end
 
+-- ctrl+a y / u / shift+y ----------------------------------------------------------
+
+local DIR = debug.getinfo(1, "S").source:match("^@?(.*/)")
+
+local function run_accept(command, block)
+  local r, err = rex.exec(accept.argv(DIR, command, block), { env = accept.env(os.getenv("HOME") or ""), timeout = 20 })
+  if r == nil then
+    error("auto-accept: " .. tostring(err), 0)
+  end
+  if not r.ok then
+    error(accept.message(r), 0)
+  end
+  return { message = accept.message(r) }
+end
+
+function actions.terminal_max_accept(ctx)
+  return run_accept("accept", ctx.block_id)
+end
+
+function actions.terminal_max_accept_permissions(ctx)
+  return run_accept("permissions", ctx.block_id)
+end
+
+function actions.terminal_max_accept_off_all()
+  return run_accept("off-all")
+end
+
 -- ctrl+a ? ----------------------------------------------------------------------
 
 local bindings = prefix.load()
@@ -273,6 +301,9 @@ local TITLES = {
   terminal_max_links = { "Open File from Pane in Neovim…", "Open a path shown in this pane in the session's Neovim" },
   terminal_max_worktree = { "New Git Worktree…", "Add a worktree for a branch and open it in a new window" },
   terminal_max_help = { "Ctrl+A Keys…", "List the ctrl+a keys and run one" },
+  terminal_max_accept = { "Auto-Accept: Toggle This Pane ⚡", "Answer every dialog in this pane (the terminal-max supervisor answers)" },
+  terminal_max_accept_permissions = { "Auto-Accept: Toggle Permissions Only 🔐", "Answer permission prompts in this pane, leave questions" },
+  terminal_max_accept_off_all = { "Auto-Accept: Off Everywhere", "Disarm every Rex pane and Herdr terminal" },
 }
 
 for name, title in pairs(TITLES) do

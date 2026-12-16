@@ -2,7 +2,7 @@
 """Auto-answer interactive prompts in a herdr-managed agent pane.
 
 Usage:
-    terminal-max-accept <agent-name|pane-id|core:terminal> [options]
+    terminal-max-accept <agent-name|pane-id|core:terminal|rex:block> [options]
 
 Polls the pane screen through the herdr CLI. When a choice dialog is on
 screen (Claude Code permission prompt, AskUserQuestion, plan approval, submit
@@ -48,6 +48,13 @@ HERDR = os.environ.get("HERDR_BIN_PATH") or "herdr"
 HC = os.environ.get("HERDR_CORE_BIN") or shutil.which("hc") or "herdr-core"
 PANE_ID_PATTERN = re.compile(r"[A-Za-z0-9]+:[A-Za-z0-9]+")
 CORE_PREFIX = "core:"
+REX_PREFIX = "rex:"
+# Where the Rex Mac app keeps its CLI; neither launchd's PATH nor the Rex server's has it.
+REX_MAC_APP_BIN = os.path.expanduser(
+    "~/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex"
+)
+# The end of a Rex terminal's output read per screen: more than 80 full-width rows.
+REX_TAIL_BYTES = 131072
 CLAUDE_CURSOR = "❯"
 ANTIGRAVITY_CURSOR = ">"
 ARTIFACT_CURSOR = "›"
@@ -160,6 +167,67 @@ def run_hc(args: List[str], timeout: float = 5.0) -> str:
     return _run(HC, "hc", args, timeout)
 
 
+def rex_binary() -> str:
+    """REX_BIN, else `rex` on PATH, else the Rex Mac app's CLI."""
+    explicit = os.environ.get("REX_BIN")
+    if explicit:
+        return explicit
+    found = shutil.which("rex")
+    if found:
+        return found
+    return REX_MAC_APP_BIN if os.path.exists(REX_MAC_APP_BIN) else "rex"
+
+
+def run_rex(args: List[str], timeout: float = 5.0) -> str:
+    """Never starts a Rex server: one the user quit stays quit."""
+    return _run(rex_binary(), "rex", ["--autostart=false"] + args, timeout)
+
+
+def rex_call(block: str, method: str, args: Optional[dict] = None, timeout: float = 5.0) -> dict:
+    """A terminal method of a Rex block, such as process or format."""
+    raw = run_rex(["block", "call", "-b", block, method, json.dumps(args or {})], timeout)
+    try:
+        data = json.loads(raw)
+    except ValueError as error:
+        raise HerdrError("unexpected rex output: %s" % raw[:80]) from error
+    if not isinstance(data, dict):
+        raise HerdrError("unexpected rex output: %s" % raw[:80])
+    return data
+
+
+def rex_tail(block: str, want: int = REX_TAIL_BYTES) -> str:
+    """The last `want` bytes of a Rex terminal's output, from its first whole line.
+    `format` sends only the first part of a long output; the rest is read with
+    blob_read from near the end, never the whole scrollback."""
+    reply = rex_call(block, "format", {"trim": True, "max_bytes": want})
+    content = reply.get("content") or ""
+    if "id" not in reply:
+        return content
+    total = int(reply.get("total") or len(content))
+    start = max(0, total - want)
+    parts, offset = [], start
+    if start < len(content.encode()):
+        parts.append(content.encode()[start:].decode(errors="ignore"))
+        offset = len(content.encode())
+    skip = 0
+    while True:
+        try:
+            part = rex_call(block, "blob_read", {"id": reply["id"], "offset": offset + skip, "max_bytes": want})
+        except HerdrError:
+            # An offset inside a UTF-8 character: move to the next byte, at most three times.
+            if parts or skip >= 3:
+                raise
+            skip += 1
+            continue
+        data = part.get("data") or ""
+        parts.append(data)
+        offset, skip = offset + skip + len(data.encode()), 0
+        if part.get("eof") or not data:
+            break
+    text = "".join(parts)
+    return text.split("\n", 1)[1] if start > 0 and "\n" in text else text
+
+
 def resolve_pane(target: str) -> str:
     """Map an agent name or pane id to the pane id herdr knows right now."""
     try:
@@ -220,8 +288,27 @@ class CoreBackend:
         run_hc(["keys", target] + [key.lower() for key in keys])
 
 
+class RexBackend:
+    """Rex terminal blocks (`block:01a2…`) through the rex CLI. Rex has no visible-screen
+    read, so the screen is the last `rows` lines of the output (blank rows at the bottom
+    are not in it, so a program that erased them shows a few lines from above)."""
+
+    def read_screen(self, target: str, lines: int) -> str:
+        rows = int(rex_call(target, "size").get("rows") or lines)
+        text = rex_tail(target).split("\n")
+        return "\n".join(text[-min(rows, lines):])
+
+    def send_keys(self, target: str, keys: Sequence[str]) -> None:
+        run_rex(["send-key", "-b", target] + [key.lower() for key in keys])
+
+
 def resolve_target(target: str) -> Tuple[str, Backend]:
-    """`core:t17` is a herdr-core terminal; anything else a herdr TUI agent or pane."""
+    """`core:t17` is a herdr-core terminal, `rex:block:…` a Rex block; anything else a
+    herdr TUI agent or pane."""
+    if target.startswith(REX_PREFIX):
+        block = target[len(REX_PREFIX):]
+        run_rex(["block", "inspect", block, "--json"])
+        return block, RexBackend()
     if target.startswith(CORE_PREFIX):
         address = target[len(CORE_PREFIX):]
         run_hc(["get", address])
@@ -517,7 +604,7 @@ def build_parser() -> argparse.ArgumentParser:
         prog="terminal-max-accept",
         description="Auto-answer Yes / Recommended / first option in a herdr agent pane (Claude Code, Antigravity CLI).",
     )
-    parser.add_argument("target", help="herdr agent name or pane id (w26:p42), or a herdr-core terminal (core:t17)")
+    parser.add_argument("target", help="herdr agent name or pane id (w26:p42), a herdr-core terminal (core:t17), or a Rex block (rex:block:…)")
     parser.add_argument("--interval", type=float, default=1.0, help="poll seconds (1.0)")
     parser.add_argument("--settle", type=float, default=1.5, help="pause after answering (1.5)")
     parser.add_argument("--cooldown", type=float, default=10.0, help="seconds before re-answering an identical prompt (10)")

@@ -13,9 +13,8 @@ looks: the pane label and Claude Code's status line.
 
 ## Before starting
 
-`main` is ahead of this branch: it has `scripts/terminal_max.py` (#11, #12) and the
-event-driven supervisor (#10). Merge `main` into this branch first; the paths below are
-the ones on `main`.
+Done: #13 rebased batch 1 and the rename onto `main` (with #10-#12), so the paths
+below are the ones on `main`.
 
 ## Facts this plan relies on (Rex 1.0.1)
 
@@ -27,10 +26,18 @@ the ones on `main`.
 | Claude Code rewrites the terminal title, so a marker in the title would not stay | observed |
 | `rex send-key` accepts `enter`, `up`, `down`, `tab`, `space`, `escape`, letters, digits | `rex send-key --help` |
 | A Rex terminal exports `REX_BLOCK`; child processes (Claude's status line command) inherit it | Rex docs, `REX_BLOCK` in this pane |
+| The Mac app shows the block label in the pane header, after the program icon; the sidebar lists window labels only, not block labels | `rex block rename BLOCK '🔐 label-test'`, viewed from the Mac app on the Mac Mini (2026-12-16) |
+| The block label stays while Claude Code starts and sets its own title | same test pane, `claude` started in it |
+| `🔐`, `⚡︎`, `◆`, `●`, `[perm]` and `⏻` all render in the header; header text looks soft on the Mac Mini for Rex's own titles too, so the glyph choice does not matter. Markers stay `⚡ ` / `🔐 ` | same test |
 
-To verify during step 1: that the Mac app shows the block label in the pane header and
-the window's tab, and that `rex block call ... format` with a row limit returns the
-visible screen only.
+Checked in step 1 (2026-12-16): `format` has no row limit in Rex 1.0.1; it returns the
+whole scrollback without the blank rows at the bottom of the screen (with or without
+`trim`), and `size` gives the screen's rows. The screen is read as the last `rows`
+lines of `format`, fetched from the end with `max_bytes` + `blob_read`. When a program
+erased rows at the bottom, up to that many lines from just above the screen are
+included too. A missing block makes `rex block call` exit 3 ("not found");
+`rex block inspect BLOCK --json` gives the label; `rex block ls --json` needs one
+session, so blocks are checked one by one.
 
 ## Scope
 
@@ -85,8 +92,9 @@ Target syntax for the CLI and `resolve_target`: `rex:<block_id>`, next to the ex
   message names both variables when neither is set.
 - `toggle.py`: `rex:` targets read and write `rex_armed.json` and set the label.
 - Rex keys and palette (batch 1 Lua module, `rex/terminal_max/accept.lua`): actions call
-  `rex.exec{"python3", REPO .. "/accept/scripts/toggle.py", ACTION, "rex:" .. ctx.block_id}`.
-  Bound to `ctrl+a>y`, `ctrl+a>u`, `ctrl+a>shift+y`; category `Herdr Max`.
+  `rex.exec{"python3", REPO .. "/scripts/terminal_max.py", COMMAND, "rex:" .. ctx.block_id}`
+  (`accept`, `permissions`, `off-all`), so the toggle rules and messages are the CLI's.
+  Bound to `ctrl+a>y`, `ctrl+a>u`, `ctrl+a>shift+y`; category `Terminal Max`.
 
 ### Marker in the block label
 
@@ -126,9 +134,7 @@ Rex's built-in resume rule for `claude` keeps `CLAUDE_CONFIG_DIR`, but no resume
 records were seen for Claude Code 2.1.347; recheck before relying on it. If it reports
 records by then, restore prefers the built-in record.
 
-Key: `ctrl+a r` is the existing repeat mode in `~/.config/rex/init.lua`. Decide at the
-start of this step: restore on `ctrl+a r` and repeat mode moved, or restore on
-another key.
+Key: `ctrl+a r` (no repeat mode is bound in `~/.config/rex/init.lua` any more).
 
 ## Files
 
@@ -148,7 +154,7 @@ another key.
 
 ## Order
 
-1. Verify the two open facts above (label display, visible-screen read).
+1. Verify the open fact above (visible-screen read). Done.
 2. `RexBackend` and `rex:` targets, test first with a fake `rex` runner.
 3. `rex_armed.json` state, `toggle.py`, `terminal_max.py` fallback; label marker.
 4. `RexSource` with polling, then `rex_events.py`.
@@ -173,7 +179,7 @@ another key.
 - Reading the screen through `format` costs one CLI call per armed block per cycle;
   events keep idle cycles cheap, but many armed blocks raise CPU. Measure with 5 armed
   blocks.
-- The supervisor runs under launchd; `rex` must be on its PATH
-  (`install-launchd.sh` already prepends `~/.local/bin`; add the Rex CLI location).
+- The supervisor runs under launchd; `install-supervisor.sh` passes the Rex CLI's path
+  as `REX_BIN` (on a Mac it lives inside the Rex Server app, not on PATH).
 - Labels set by the user while a block is armed are overwritten on disarm by
   `label_before`.

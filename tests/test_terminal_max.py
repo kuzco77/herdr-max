@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import io
+import json
 import sys
+import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -212,6 +214,176 @@ class MainTest(unittest.TestCase):
         self.assertIn(("label", "t1", "accept=", "accept.at="), calls)
         self.assertIn(("label", "vps/t2", "accept=", "accept.at="), calls)
         self.assertIn("auto-accept off: vps/t2", out)
+
+
+class RexTest(unittest.TestCase):
+    """terminal-max inside a Rex pane: auto-accept acts on rex:$REX_BLOCK."""
+
+    BLOCK = "block:01a2"
+
+    def run_main(self, argv, env=None, mode=None, armed=()):
+        out, err = io.StringIO(), io.StringIO()
+        calls = []
+        env = {"REX_BLOCK": self.BLOCK} if env is None else env
+        with mock.patch.dict("os.environ", env, clear=True), \
+                mock.patch.object(cli.rex_api, "mode_of", return_value=mode), \
+                mock.patch.object(cli.rex_api, "armed", return_value={b: None for b in armed}), \
+                mock.patch.object(cli.rex_api, "arm", side_effect=lambda b, m: calls.append(("arm", b, m))), \
+                mock.patch.object(cli.rex_api, "disarm", side_effect=lambda b: calls.append(("disarm", b))), \
+                mock.patch.object(cli.accept_state, "supervisor_alive", return_value=True), \
+                redirect_stdout(out), redirect_stderr(err):
+            code = cli.main(argv)
+        return code, out.getvalue(), err.getvalue(), calls
+
+    def test_u_arms_this_rex_block_for_permissions(self) -> None:
+        code, out, _, calls = self.run_main(["u"])
+        self.assertEqual(code, 0)
+        self.assertEqual(calls, [("arm", self.BLOCK, "permissions")])
+        self.assertIn("auto-accept 🔐 permissions only: rex:" + self.BLOCK, out)
+
+    def test_toggle_disarms_the_same_mode(self) -> None:
+        _, out, _, calls = self.run_main(["y"], mode="all")
+        self.assertEqual(calls, [("disarm", self.BLOCK)])
+        self.assertIn("auto-accept off: rex:" + self.BLOCK, out)
+
+    def test_toggle_switches_the_other_mode(self) -> None:
+        _, _, _, calls = self.run_main(["y"], mode="permissions")
+        self.assertEqual(calls, [("arm", self.BLOCK, "all")])
+
+    def test_explicit_rex_target(self) -> None:
+        _, _, _, calls = self.run_main(["off", "rex:block:other"], env={})
+        self.assertEqual(calls, [("disarm", "block:other")])
+
+    def test_herdr_terminal_wins_over_rex(self) -> None:
+        labels = []
+        with mock.patch.object(cli, "hc", side_effect=lambda *a: labels.append(a) or {}):
+            _, _, _, calls = self.run_main(["y"], env={"HC_TERMINAL_ID": "t7", "REX_BLOCK": self.BLOCK})
+        self.assertEqual(calls, [])
+        self.assertEqual(labels[-1][:2], ("label", "t7"))
+
+    def test_off_all_clears_rex_without_herdr(self) -> None:
+        with mock.patch.object(cli, "hc", side_effect=cli.HerdrError("cannot run hc: no such file")):
+            code, out, err, calls = self.run_main(["Y"], armed=["block:a", "block:b"])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(calls, [("disarm", "block:a"), ("disarm", "block:b")])
+        self.assertIn("auto-accept off: rex:block:b", out)
+
+    def test_off_all_reports_a_herdr_core_failure(self) -> None:
+        with mock.patch.object(cli, "hc", side_effect=cli.HerdrError("server busy")):
+            code, _, err, _ = self.run_main(["Y"], armed=["block:a"])
+        self.assertEqual(code, 1)
+        self.assertIn("server busy", err)
+
+    def test_no_terminal_anywhere_names_both(self) -> None:
+        code, _, err, _ = self.run_main(["y"], env={})
+        self.assertEqual(code, 1)
+        self.assertIn("HC_TERMINAL_ID", err)
+        self.assertIn("REX_BLOCK", err)
+
+    def test_herdr_only_commands_point_rex_users_to_the_keys(self) -> None:
+        code, _, err, _ = self.run_main(["ids"])
+        self.assertEqual(code, 1)
+        self.assertIn("ctrl+a", err)
+
+
+class StatuslineTest(unittest.TestCase):
+    """terminal-max statusline: the auto-accept marker for Claude Code's status line."""
+
+    def run_line(self, argv, env, rex_mode=None, tui=None, hc_labels=None, hc_error=None, stdin='{"model":{}}'):
+        out = io.StringIO()
+        def fake_hc(*args, **kwargs):
+            if hc_error:
+                raise cli.HerdrError(hc_error)
+            return {"labels": hc_labels or {}}
+        with mock.patch.dict("os.environ", env, clear=True), \
+                mock.patch.object(cli.rex_api, "mode_of", return_value=rex_mode), \
+                mock.patch.object(cli.accept_state, "load_state", return_value=tui or {}), \
+                mock.patch.object(cli, "hc", side_effect=fake_hc), \
+                mock.patch("sys.stdin", io.StringIO(stdin)), redirect_stdout(out):
+            code = cli.main(["statusline"] + argv)
+        return code, out.getvalue()
+
+    def test_rex_pane_armed_for_permissions(self) -> None:
+        self.assertEqual(self.run_line([], {"REX_BLOCK": "block:1"}, rex_mode="permissions"), (0, "🔐 permissions\n"))
+
+    def test_herdr_core_terminal_armed(self) -> None:
+        self.assertEqual(self.run_line([], {"HC_TERMINAL_ID": "t7"}, hc_labels={"accept": "all"}), (0, "⚡ auto-accept\n"))
+
+    def test_herdr_tui_pane_armed(self) -> None:
+        tui = {"w1:p2": mock.Mock(mode="permissions")}
+        self.assertEqual(self.run_line([], {"HERDR_PANE_ID": "w1:p2"}, tui=tui), (0, "🔐 permissions\n"))
+
+    def test_not_armed_prints_nothing(self) -> None:
+        self.assertEqual(self.run_line([], {"REX_BLOCK": "block:1"}), (0, ""))
+        self.assertEqual(self.run_line([], {}), (0, ""))
+
+    def test_herdr_core_error_prints_nothing(self) -> None:
+        self.assertEqual(self.run_line([], {"HC_TERMINAL_ID": "t7"}, hc_error="timed out"), (0, ""))
+
+    def test_wrap_passes_stdin_and_prefixes_the_first_line(self) -> None:
+        cmd = "cat >/dev/null; printf 'model line\\nsecond\\n'"
+        code, out = self.run_line(["--wrap", cmd], {"REX_BLOCK": "block:1"}, rex_mode="all")
+        self.assertEqual((code, out), (0, "⚡ auto-accept  model line\nsecond\n"))
+        _, out = self.run_line(["--wrap", "cat"], {"REX_BLOCK": "block:1"}, stdin='{"x": 1}')
+        self.assertEqual(out, '{"x": 1}')
+
+    def test_wrap_failure_still_shows_the_marker(self) -> None:
+        _, out = self.run_line(["--wrap", "exit 3"], {"REX_BLOCK": "block:1"}, rex_mode="permissions")
+        self.assertEqual(out, "🔐 permissions\n")
+
+    def test_settings_command_wraps_an_existing_one(self) -> None:
+        self.assertEqual(cli.statusline_command("/bin/tm", None), "/bin/tm statusline")
+        self.assertEqual(cli.statusline_command("/bin/tm", "npx -y ccstatusline@latest"),
+                         "/bin/tm statusline --wrap 'npx -y ccstatusline@latest'")
+        self.assertIsNone(cli.statusline_command("/bin/tm", "/bin/tm statusline --wrap x"))
+
+
+class StatuslineInstallTest(unittest.TestCase):
+    SETTINGS = '{\n  "env": {"A": "1"},\n  "statusLine": {\n    "type": "command",\n    "command": "npx -y ccstatusline@latest",\n    "padding": 0\n  },\n  "theme": "dark"\n}\n'
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.path = Path(self.tmp.name) / "settings.json"
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_existing_status_line_is_left_alone_without_wrap(self) -> None:
+        self.path.write_text(self.SETTINGS)
+        changed, message = cli.install_statusline(self.path, "/bin/tm", wrap=False)
+        self.assertFalse(changed)
+        self.assertEqual(self.path.read_text(), self.SETTINGS)
+        self.assertIn("statusline-install --wrap", message)
+
+    def test_wrap_edits_only_the_command(self) -> None:
+        self.path.write_text(self.SETTINGS)
+        changed, _ = cli.install_statusline(self.path, "/bin/tm", wrap=True)
+        self.assertTrue(changed)
+        text = self.path.read_text()
+        self.assertEqual(text, self.SETTINGS.replace(
+            '"npx -y ccstatusline@latest"', json.dumps("/bin/tm statusline --wrap 'npx -y ccstatusline@latest'")))
+        self.assertEqual((self.path.parent / "settings.json.terminal-max-backup").read_text(), self.SETTINGS)
+        self.assertEqual(cli.install_statusline(self.path, "/bin/tm", wrap=True)[0], False)
+
+    def test_no_status_line_gets_ours(self) -> None:
+        self.path.write_text('{\n  "theme": "dark"\n}\n')
+        changed, _ = cli.install_statusline(self.path, "/bin/tm", wrap=False)
+        self.assertTrue(changed)
+        data = json.loads(self.path.read_text())
+        self.assertEqual(data["theme"], "dark")
+        self.assertEqual(data["statusLine"], {"type": "command", "command": "/bin/tm statusline", "padding": 0})
+
+    def test_missing_file_is_created(self) -> None:
+        changed, _ = cli.install_statusline(self.path, "/bin/tm", wrap=False)
+        self.assertTrue(changed)
+        self.assertEqual(json.loads(self.path.read_text())["statusLine"]["command"], "/bin/tm statusline")
+
+    def test_unreadable_settings_change_nothing(self) -> None:
+        self.path.write_text("{ not json")
+        changed, message = cli.install_statusline(self.path, "/bin/tm", wrap=True)
+        self.assertFalse(changed)
+        self.assertEqual(self.path.read_text(), "{ not json")
+        self.assertIn("not changed", message)
 
 
 class SplitTest(unittest.TestCase):

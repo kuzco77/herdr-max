@@ -24,6 +24,8 @@ STATE_DIR = Path(
     os.environ.get("HERDR_ACCEPT_STATE_DIR") or "~/.local/state/terminal-max/accept"
 ).expanduser()
 STATE_FILE = STATE_DIR / "armed.json"
+# Rex blocks armed from Rex (rex_api.py). Its own file, so TuiSource never sees them.
+REX_STATE_FILE = STATE_DIR / "rex_armed.json"
 HEARTBEAT_FILE = STATE_DIR / "supervisor.heartbeat"
 CORE_OK_FILE = STATE_DIR / "core.ok"
 LOG_FILE = STATE_DIR / "supervisor.log"
@@ -51,9 +53,9 @@ class Armed:
         return self.ttl > 0 and (now if now is not None else time.time()) >= self.expires_at
 
 
-def load_state() -> Dict[str, Armed]:
+def load_state(path: Optional[Path] = None) -> Dict[str, Armed]:
     try:
-        raw = json.loads(STATE_FILE.read_text())
+        raw = json.loads((path or STATE_FILE).read_text())
     except (OSError, ValueError):
         return {}
     state: Dict[str, Armed] = {}
@@ -65,25 +67,27 @@ def load_state() -> Dict[str, Armed]:
     return state
 
 
-def save_state(state: Dict[str, Armed]) -> None:
-    STATE_DIR.mkdir(parents=True, exist_ok=True)
-    tmp = STATE_FILE.with_suffix(".json.tmp")
+def save_state(state: Dict[str, Armed], path: Optional[Path] = None) -> None:
+    path = path or STATE_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # A temporary file per process: the CLI and the supervisor may save at the same time.
+    tmp = path.with_name("%s.%d.tmp" % (path.name, os.getpid()))
     tmp.write_text(json.dumps({k: asdict(v) for k, v in state.items()}, indent=1))
-    os.replace(tmp, STATE_FILE)
+    os.replace(tmp, path)
 
 
-def arm_pane(entry: Armed) -> None:
-    state = load_state()
+def arm_pane(entry: Armed, path: Optional[Path] = None) -> None:
+    state = load_state(path)
     state[entry.pane_id] = entry
-    save_state(state)
+    save_state(state, path)
 
 
-def remove_panes(pane_ids: Iterable[str]) -> Dict[str, Armed]:
+def remove_panes(pane_ids: Iterable[str], path: Optional[Path] = None) -> Dict[str, Armed]:
     """Remove the given panes, re-reading the file first. Returns what was removed."""
-    state = load_state()
+    state = load_state(path)
     removed = {pane_id: state.pop(pane_id) for pane_id in pane_ids if pane_id in state}
     if removed:
-        save_state(state)
+        save_state(state, path)
     return removed
 
 

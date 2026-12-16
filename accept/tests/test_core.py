@@ -336,7 +336,7 @@ class HeartbeatTest(unittest.TestCase):
         self.assertEqual(state.CORE_OK_FILE.parent, state.HEARTBEAT_FILE.parent)
 
 
-from supervisor import CoreSource, Supervisor, TuiSource, build_parser  # noqa: E402
+from supervisor import CoreSource, RexSource, Supervisor, TuiSource, build_parser  # noqa: E402
 
 
 class FakeSource:
@@ -379,9 +379,9 @@ class SupervisorSourcesTest(unittest.TestCase):
     def supervisor(self, *sources):
         return Supervisor(build_parser().parse_args(["--settle", "0"]), sources=list(sources))
 
-    def test_default_sources_are_tui_then_core(self) -> None:
+    def test_default_sources_are_tui_core_then_rex(self) -> None:
         supervisor = Supervisor(build_parser().parse_args([]))
-        self.assertEqual([type(s) for s in supervisor.sources], [TuiSource, CoreSource])
+        self.assertEqual([type(s) for s in supervisor.sources], [TuiSource, CoreSource, RexSource])
 
     def test_core_prompt_answered_through_core_backend(self) -> None:
         core = FakeSource("core", {"t17": core_armed("t17")}, {"t17": {}}, {"t17": "claude"}, screen=cc.PERMISSION)

@@ -179,6 +179,21 @@ for p in json.load(sys.stdin)["result"]["plugins"]:
 ' "$1" 2>/dev/null || true
 }
 
+# Claude Code's status line shows ⚡ / 🔐 for an armed terminal. Set only when there is
+# none; an existing one is never replaced (statusline-install --wrap adds the marker).
+install_statusline() {
+  if [ ! -d "$HOME/.claude" ]; then
+    skip "no ~/.claude; Claude Code status line marker skipped"
+    return 0
+  fi
+  local message
+  message="$(python3 "$repo/scripts/terminal_max.py" statusline-install)"
+  case "$message" in
+    *"now runs"*|*"already shows"*) ok "$message" ;;
+    *) skip "$message" ;;
+  esac
+}
+
 # --- Rex -------------------------------------------------------------------------
 
 # Never starts a Rex server: setup only changes the config of one that is running.
@@ -463,6 +478,7 @@ setup_node() {
 setup_all() {
   setup_node
   install_menu_cli
+  install_statusline
   install_tui
   install_app
   install_rex
