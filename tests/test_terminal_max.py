@@ -1,4 +1,4 @@
-"""herdr-max CLI: the ctrl-a menu as shell commands."""
+"""terminal-max CLI: the ctrl-a menu as shell commands."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
-import herdr_max as cli  # noqa: E402
+import terminal_max as cli  # noqa: E402
 
 
 def terminal(address: str, app=None, status=None) -> dict:

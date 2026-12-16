@@ -26,7 +26,7 @@ bash ~/Developer/Personal/herdr-max/scripts/install-herdr-app.sh
 ln -s ~/Developer/Personal/herdr-max/accept/herdr_accept_tool.py ~/.local/bin/herdr-max-accept
 
 # the ctrl-a menu as shell commands, for the iOS / iPad app and SSH
-ln -s ~/Developer/Personal/herdr-max/scripts/herdr_max.py ~/.local/bin/herdr-max
+ln -s ~/Developer/Personal/herdr-max/scripts/terminal_max.py ~/.local/bin/terminal-max
 ```
 
 Requirements: Python 3.9+ (stdlib only), `herdr` on `PATH`, `herdr-app` and `hc`
@@ -146,12 +146,12 @@ before the switch is saved in `~/.local/state/herdr-max/accept/herdr-app-prev-la
 removes nothing if one cannot be disarmed), switches back to the saved layout,
 then removes `main-herdr-max`, the mod links and the keys.
 
-### Without the ctrl-a menu: `herdr-max`
+### Without the ctrl-a menu: `terminal-max`
 
 The Herdr iOS / iPad app talks to herdr-core directly, so it has no ctrl-a menu and
-runs no mods. `herdr-max` (`scripts/herdr_max.py`) does the herdr-max menu entries from a
+runs no mods. `terminal-max` (`scripts/terminal_max.py`) does the herdr-max menu entries from a
 shell in any Herdr terminal, with the same keys. With no argument it shows the menu and
-reads one key; `herdr-max --help` lists the commands:
+reads one key; `terminal-max --help` lists the commands:
 
 | key | command | does |
 |---|---|---|
@@ -167,7 +167,7 @@ reads one key; `herdr-max --help` lists the commands:
 | | `ls` | agents in this space, with their address |
 
 TERMINAL defaults to the terminal the command runs in. Inside Claude Code, prefix the
-command with `!` (`! herdr-max y`) to arm that Claude. Run from a shell, `y` and `u`
+command with `!` (`! terminal-max y`) to arm that Claude. Run from a shell, `y` and `u`
 ask which agent of the space to arm. It uses `hc` and `herdr-app`, so it runs on the
 computer that shows the Herdr window, with the window open.
 
