@@ -399,9 +399,18 @@ the block label (restored on disarm, TTL expiry or close). The supervisor answer
 panes as a third source next to the herdr TUI and herdr-core: it reads the screen as
 the last rows of the block's output and presses keys with `rex send-key`. Rex panes are
 polled every second while armed (no Rex event stream yet). `./setup` gives the
-supervisor the Rex CLI's path (`REX_BIN`).
-`o` reads the screen and 200 lines above it. Not ported yet: Claude restore,
-the auto-accept marker in Claude's status line, and the pane header (the plan for those is `docs/plans/rex-port-batch-2.md`);
+supervisor the Rex CLI's path (`REX_BIN`). A pane still on Rex's default label shows
+its terminal title in the header, so it is marked as `⚡ <title>` and the label follows
+the title while armed.
+
+Claude Code's status line shows `⚡ auto-accept` / `🔐 permissions` while its terminal
+is armed (Rex pane, Herdr app terminal or herdr TUI pane): `terminal-max statusline`.
+`./setup` sets it as the status line only when none is set; to keep an existing one
+(such as ccstatusline) and put the marker in front, run
+`terminal-max statusline-install --wrap` (one-time backup
+`~/.claude/settings.json.terminal-max-backup`).
+`o` reads the screen and 200 lines above it. Not ported yet: Claude restore
+and the pane header (the plan for those is `docs/plans/rex-port-batch-2.md`);
 Cmd-click on a file link opens it in the system app, since Rex sends no click event.
 `o` and `G` do not support sessions on another host yet, and `i` copies with `pbcopy` on the
 machine whose Rex config runs the action.
