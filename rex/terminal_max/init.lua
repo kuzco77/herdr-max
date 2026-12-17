@@ -65,11 +65,18 @@ local function new_window(label, options)
 end
 
 -- The app keeps showing the tab the key was pressed in, even though the new window is
--- the session's active one; session.select switches it. A client action, so only for a
--- key or palette run (ctx.client_id); a failure leaves the window open, just not shown.
+-- the session's active one; a client action switches it (claude.show_action). Only for
+-- a key or palette run (ctx.client_id); a failure leaves the window open, just not shown.
 local function show_window(ctx, created)
-  if ctx.client_id and created and created.window_id then
-    pcall(rex.client.queue, "session.select", { session_id = ctx.session_id, window_id = created.window_id })
+  local window_id = created and created.window_id
+  local windows
+  if ctx.server and window_id then
+    local view = rex.session.view({})
+    windows = view and view.windows
+  end
+  local action, args = claude.show_action(ctx, window_id, windows)
+  if action then
+    pcall(rex.client.queue, action, args)
   end
 end
 

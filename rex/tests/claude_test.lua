@@ -28,3 +28,23 @@ t.test("tab_name defaults to claude", function()
   t.eq(claude.tab_name(""), "claude")
   t.eq(claude.tab_name("  fix login "), "fix login")
 end)
+
+t.test("show_action selects the window of a session on this Mac", function()
+  local action, args = claude.show_action({ client_id = "c", session_id = "s" }, "w2", nil)
+  t.eq(action, "session.select")
+  t.eq(args, { session_id = "s", window_id = "w2" })
+end)
+
+t.test("show_action goes to the tab of a session on another host", function()
+  local ctx = { client_id = "c", session_id = "s", server = "Mac Mini" }
+  local windows = { { window_id = "w1" }, { window_id = "w2" }, { window_id = "w3" } }
+  local action, args = claude.show_action(ctx, "w2", windows)
+  t.eq(action, "client.tab.goto")
+  t.eq(args, { index = 2 })
+  t.eq(claude.show_action(ctx, "w9", windows), nil)
+end)
+
+t.test("show_action does nothing without a client or a window", function()
+  t.eq(claude.show_action({ session_id = "s" }, "w1", nil), nil)
+  t.eq(claude.show_action({ client_id = "c", session_id = "s" }, nil, nil), nil)
+end)
