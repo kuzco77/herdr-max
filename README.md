@@ -393,6 +393,9 @@ The keys follow the Herdr prefix menu (`rex/terminal_max/bindings.json`):
 `c`, `r`, `i`, `o`, `G`, `?`, `y`, `u` and `Y` are also in the command palette under
 **Terminal Max**.
 
+`terminal-max c [ACCOUNT] [NAME]` inside a Rex pane opens a window in that pane's
+session, in the shell's current folder, running Claude like `ctrl+a c`.
+
 Auto-accept in Rex: `y` / `u` run `terminal-max accept|permissions rex:<block>` (so
 `terminal-max y|u|off|Y` inside a Rex pane does the same), which records the block in
 `~/.local/state/terminal-max/accept/rex_armed.json` and puts `⚡ ` / `🔐 ` in front of

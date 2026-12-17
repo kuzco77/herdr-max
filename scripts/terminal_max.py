@@ -67,7 +67,8 @@ usage: terminal-max                       menu: press one of the keys below
 
 TERMINAL defaults to the terminal the command runs in. Inside Claude Code, prefix a
 command with `!` (`! terminal-max y`) to act on that Claude. In a Rex pane, y, u, off
-and Y act on the pane (rex:$REX_BLOCK); TERMINAL can also be rex:block:….
+and Y act on the pane (rex:$REX_BLOCK); TERMINAL can also be rex:block:…; c opens
+a window in the pane's session, in this folder.
 """
 
 
@@ -446,6 +447,11 @@ def cmd_claude(args: Sequence[str]) -> int:
         if typed is None:
             return 1
         name = typed.strip()
+    tab = name or DEFAULT_TAB_NAME
+    if not self_terminal() and os.environ.get("REX_BLOCK"):
+        _run(["rex", "window", "new", tab, "--cwd", os.getcwd(), "--", *launch_argv(account, name)])
+        print("new Claude window %r (%s)" % (tab, account))
+        return 0
     me = _require_self()
     record = hc("get", me)
     space = (record.get("labels") or {}).get(SPACE_LABEL)
@@ -453,8 +459,8 @@ def cmd_claude(args: Sequence[str]) -> int:
         raise HerdrError("%s is not in a Herdr space" % me)
     # The terminal's folder is on the space's machine, unlike this process's when it is remote.
     folder = (record.get("foreground") or {}).get("cwd") or record.get("cwd") or os.getcwd()
-    app_do("tab.new", name=name or DEFAULT_TAB_NAME, space=space, folder=folder, argv=launch_argv(account, name))
-    print("new Claude tab %r (%s)" % (name or DEFAULT_TAB_NAME, account))
+    app_do("tab.new", name=tab, space=space, folder=folder, argv=launch_argv(account, name))
+    print("new Claude tab %r (%s)" % (tab, account))
     return 0
 
 
@@ -666,7 +672,7 @@ def cmd_statusline_install(args: Sequence[str]) -> int:
 def _require_self() -> str:
     me = self_terminal()
     if not me:
-        hint = "; in Rex, use the ctrl+a keys (y, u and Y work here)" if os.environ.get("REX_BLOCK") else ""
+        hint = "; in Rex, use the ctrl+a keys (c, y, u and Y work here)" if os.environ.get("REX_BLOCK") else ""
         raise HerdrError("not inside a Herdr terminal ($HC_TERMINAL_ID is unset): pass a TERMINAL" + hint)
     return me
 
