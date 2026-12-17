@@ -47,7 +47,8 @@ usage: terminal-max                       menu: press one of the keys below
        terminal-max <command> [args]
 
   c, claude [ACCOUNT] [NAME]   new tab in this space running Claude as `ACCOUNT -n NAME`
-                               (ACCOUNT: claude clj cls cld, default claude)
+                               (ACCOUNT: claude clj cls cld, default claude); a NAME a
+                               live Claude or a tab already has becomes NAME-2, NAME-3, …
   r, restore [all|tab]         resume Claude in named tabs whose Claude is gone, from the
                                session named like the tab; no argument: list, then ask
   v, split-right [TERMINAL]    split the pane right (side by side), new shell in its folder
@@ -60,6 +61,8 @@ usage: terminal-max                       menu: press one of the keys below
      ls                        agents in this space, with their TERMINAL address
      statusline-install [--wrap]  set Claude Code's statusLine (~/.claude/settings.json)
                                to this; with --wrap, wrap the one set now
+     free-name NAME [TAKEN...]  NAME, or NAME-2, NAME-3, … when a live Claude session on
+                               this machine or one of TAKEN already has it
      statusline [--wrap CMD]   for Claude Code's status line: ⚡ auto-accept / 🔐 permissions
                                when this terminal is armed; --wrap runs CMD (an existing
                                status line) with the same input and prints the marker first
@@ -171,6 +174,40 @@ def launch_argv(alias: str, name: str) -> List[str]:
         return ["zsh", "-ic", alias]
     script = 'python3 -c "$2" "$1" 2>/dev/null; %s -n "$1"' % alias
     return ["zsh", "-ic", script, "terminal-max-claude", name, PREFILL]
+
+
+def live_claude_names(home: Path) -> set:
+    """Names of the Claude sessions running on this machine, every account. Claude renames
+    a new session that takes one of these (`name-wobbly-map`), so the tab would no longer
+    match it."""
+    names = set()
+    for path in home.glob(".claude*/sessions/*.json"):
+        try:
+            record = json.loads(path.read_text())
+            os.kill(int(record["pid"]), 0)
+        except PermissionError:
+            pass
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if isinstance(record.get("name"), str) and record["name"]:
+            names.add(record["name"])
+    return names
+
+
+def free_name(name: str, taken: set) -> str:
+    if name not in taken:
+        return name
+    number = 2
+    while "%s-%d" % (name, number) in taken:
+        number += 1
+    return "%s-%d" % (name, number)
+
+
+def rex_window_labels() -> List[str]:
+    """Labels of the windows in this Rex pane's session."""
+    session = _json(["rex", "block", "inspect", os.environ["REX_BLOCK"], "--json"])["session_id"]
+    view = _json(["rex", "api", "call", "session.view", json.dumps({"session_id": session})])
+    return [window.get("label") or "" for window in view.get("windows") or []]
 
 
 def split_claude_args(args: Sequence[str]) -> Tuple[str, str]:
@@ -447,8 +484,11 @@ def cmd_claude(args: Sequence[str]) -> int:
         if typed is None:
             return 1
         name = typed.strip()
+    in_rex = not self_terminal() and bool(os.environ.get("REX_BLOCK"))
+    if name:
+        name = free_name(name, live_claude_names(Path.home()) | set(rex_window_labels() if in_rex else ()))
     tab = name or DEFAULT_TAB_NAME
-    if not self_terminal() and os.environ.get("REX_BLOCK"):
+    if in_rex:
         _run(["rex", "window", "new", tab, "--cwd", os.getcwd(), "--", *launch_argv(account, name)])
         print("new Claude window %r (%s)" % (tab, account))
         return 0
@@ -662,6 +702,13 @@ def install_statusline(path: Path, program: str, wrap: bool) -> Tuple[bool, str]
     return True, "Claude Code's status line now runs: %s" % command
 
 
+def cmd_free_name(args: Sequence[str]) -> int:
+    if not args or not args[0].strip():
+        raise HerdrError("usage: terminal-max free-name NAME [TAKEN...]")
+    print(free_name(args[0].strip(), live_claude_names(Path.home()) | set(args[1:])))
+    return 0
+
+
 def cmd_statusline_install(args: Sequence[str]) -> int:
     program = str(Path.home() / ".local" / "bin" / "terminal-max")
     changed, message = install_statusline(Path.home() / ".claude" / "settings.json", program, "--wrap" in args)
@@ -690,6 +737,7 @@ COMMANDS: Dict[str, Callable[[Sequence[str]], int]] = {
     "split-down": split_command("down"),
     "statusline": cmd_statusline,
     "statusline-install": cmd_statusline_install,
+    "free-name": cmd_free_name,
 }
 KEYS = {
     "c": "claude",

@@ -286,13 +286,58 @@ class RexTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("ctrl+a", err)
 
+    def run_claude(self, argv, labels=(), live=()):
+        with mock.patch.object(cli, "_run", return_value="") as run, \
+                mock.patch.object(cli, "rex_window_labels", return_value=list(labels)), \
+                mock.patch.object(cli, "live_claude_names", return_value=set(live)):
+            code, out, _, _ = self.run_main(argv)
+        return code, out, run
+
     def test_claude_opens_a_rex_window_in_this_folder(self) -> None:
-        with mock.patch.object(cli, "_run", return_value="") as run:
-            code, out, _, _ = self.run_main(["c", "clj", "fix", "login"])
+        code, out, run = self.run_claude(["c", "clj", "fix", "login"])
         self.assertEqual(code, 0)
         run.assert_called_once_with(
             ["rex", "window", "new", "fix login", "--cwd", os.getcwd(), "--", *cli.launch_argv("clj", "fix login")])
         self.assertIn("new Claude window 'fix login' (clj)", out)
+
+    def test_claude_takes_a_free_name_for_tab_and_session(self) -> None:
+        code, out, run = self.run_claude(["c", "test"], labels=["test-2"], live=["test"])
+        self.assertEqual(code, 0)
+        run.assert_called_once_with(
+            ["rex", "window", "new", "test-3", "--cwd", os.getcwd(), "--", *cli.launch_argv("claude", "test-3")])
+        self.assertIn("new Claude window 'test-3' (claude)", out)
+
+    def test_plain_claude_tab_keeps_its_name(self) -> None:
+        code, _, run = self.run_claude(["c"], labels=["claude"], live=["claude"])
+        self.assertEqual(code, 0)
+        self.assertEqual(run.call_args.args[0][3], "claude")
+
+
+class FreeNameTest(unittest.TestCase):
+    """A Claude tab's name is free when no live Claude session and no tab has it."""
+
+    def test_free_name(self) -> None:
+        self.assertEqual(cli.free_name("test", set()), "test")
+        self.assertEqual(cli.free_name("test", {"test"}), "test-2")
+        self.assertEqual(cli.free_name("test", {"test", "test-2", "test-3"}), "test-4")
+
+    def test_live_claude_names_skips_ended_sessions(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            for folder, pid, name in ((".claude", os.getpid(), "live"), (".claude-jake", os.getpid(), "jake"),
+                                      (".claude", 2 ** 22 + 7, "ended")):
+                sessions = home / folder / "sessions"
+                sessions.mkdir(parents=True, exist_ok=True)
+                (sessions / ("%d-%s.json" % (pid, name))).write_text(json.dumps({"pid": pid, "name": name}))
+            (home / ".claude" / "sessions" / "broken.json").write_text("{")
+            self.assertEqual(cli.live_claude_names(home), {"live", "jake"})
+
+    def test_free_name_command(self) -> None:
+        out = io.StringIO()
+        with mock.patch.object(cli, "live_claude_names", return_value={"test"}), redirect_stdout(out):
+            code = cli.main(["free-name", "test", "test-2", "other"])
+        self.assertEqual(code, 0)
+        self.assertEqual(out.getvalue(), "test-3\n")
 
 
 class StatuslineTest(unittest.TestCase):
