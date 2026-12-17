@@ -3,6 +3,6 @@
   "title": "New Claude",
   "overlay": { "kind": "dialog", "width": 460 },
   "palette": [
-    { "title": "New Claude tab", "group": "Terminal Max", "command": "mod.open", "args": { "name": "terminal-max-claude" }, "words": "claude account session launcher clj cls cld" }
+    { "title": "TM: New Claude tab", "group": "Terminal Max", "command": "mod.open", "args": { "name": "terminal-max-claude" }, "words": "claude account session launcher clj cls cld" }
   ]
 }

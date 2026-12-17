@@ -36,7 +36,7 @@ command = ["bash", "claude/scripts/picker.sh"]
 
 [[actions]]
 id = "claude"
-title = "New Claude tab (account + name)"
+title = "TM: New Claude tab (account + name)"
 description = "Type a tab + session name, pick claude / clj / cls / cld, Enter opens Claude in a new tab."
 contexts = ["global", "workspace", "pane"]
 command = ["bash", "claude/scripts/open.sh"]
@@ -53,21 +53,21 @@ command = ["bash", "ids/scripts/picker.sh"]
 
 [[actions]]
 id = "ids"
-title = "Show pane / tab / agent ids"
+title = "TM: Show pane / tab / agent ids"
 description = "Open a popup listing the focused pane's ids. Press 1-7 to copy one, a for all, q to close."
 contexts = ["global", "pane"]
 command = ["bash", "ids/scripts/open.sh"]
 
 [[actions]]
 id = "ids-labels-on"
-title = "Show pane ids on borders"
+title = "TM: Show pane ids on borders"
 description = "Label every pane border \"<name> - <pane id>\" and keep the labels current."
 contexts = ["global", "pane"]
 command = ["python3", "ids/scripts/labels.py", "--on"]
 
 [[actions]]
 id = "ids-labels-off"
-title = "Remove pane ids from borders"
+title = "TM: Remove pane ids from borders"
 description = "Stop labelling; restore manual pane labels and clear the ones this plugin added."
 contexts = ["global", "pane"]
 command = ["python3", "ids/scripts/labels.py", "--off"]
@@ -76,45 +76,45 @@ command = ["python3", "ids/scripts/labels.py", "--off"]
 
 [[actions]]
 id = "accept-toggle"
-title = "Auto-accept: toggle on this pane (all dialogs)"
+title = "TM: Auto-accept: toggle on this pane (all dialogs)"
 description = "Arm or disarm auto-accept for every dialog on the focused pane. On a permissions-only pane this switches to all."
 contexts = ["pane"]
 command = ["python3", "accept/scripts/toggle.py", "toggle"]
 
 [[actions]]
 id = "accept-toggle-permissions"
-title = "Auto-accept: toggle on this pane (permissions only)"
+title = "TM: Auto-accept: toggle on this pane (permissions only)"
 description = "Arm or disarm permission-only auto-accept; the agent's questions stay on screen for you. On an all-dialogs pane this switches to permissions only."
 contexts = ["pane"]
 command = ["python3", "accept/scripts/toggle.py", "toggle-permissions"]
 
 [[actions]]
 id = "accept-arm"
-title = "Auto-accept: arm this pane (all dialogs)"
+title = "TM: Auto-accept: arm this pane (all dialogs)"
 contexts = ["pane"]
 command = ["python3", "accept/scripts/toggle.py", "arm"]
 
 [[actions]]
 id = "accept-arm-permissions"
-title = "Auto-accept: arm this pane (permissions only)"
+title = "TM: Auto-accept: arm this pane (permissions only)"
 contexts = ["pane"]
 command = ["python3", "accept/scripts/toggle.py", "arm-permissions"]
 
 [[actions]]
 id = "accept-disarm"
-title = "Auto-accept: disarm this pane"
+title = "TM: Auto-accept: disarm this pane"
 contexts = ["pane"]
 command = ["python3", "accept/scripts/toggle.py", "disarm"]
 
 [[actions]]
 id = "accept-disarm-all"
-title = "Auto-accept: disarm every pane"
+title = "TM: Auto-accept: disarm every pane"
 contexts = ["global", "pane"]
 command = ["python3", "accept/scripts/toggle.py", "disarm-all"]
 
 [[actions]]
 id = "accept-status"
-title = "Auto-accept: show armed panes"
+title = "TM: Auto-accept: show armed panes"
 contexts = ["global", "pane"]
 command = ["python3", "accept/scripts/toggle.py", "status"]
 

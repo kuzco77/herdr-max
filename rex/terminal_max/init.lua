@@ -400,15 +400,15 @@ end
 -- Palette entries and keys --------------------------------------------------------
 
 local TITLES = {
-  terminal_max_claude = { "New Claude Tab…", "Name a tab and its Claude session, then pick the account" },
-  terminal_max_ids = { "Ids of This Pane…", "Copy the session, window, block or client id, or go to a typed id" },
-  terminal_max_links = { "Open File from Pane in Neovim…", "Open a path shown in this pane in the session's Neovim" },
-  terminal_max_worktree = { "New Git Worktree…", "Add a worktree for a branch and open it in a new window" },
-  terminal_max_help = { "Ctrl+A Keys…", "List the ctrl+a keys and run one" },
-  terminal_max_restore = { "Restore Claude Sessions…", "Resume Claude in tabs named like a Claude session whose Claude is gone" },
-  terminal_max_accept = { "Auto-Accept: Toggle This Pane ⚡", "Answer every dialog in this pane (the terminal-max supervisor answers)" },
-  terminal_max_accept_permissions = { "Auto-Accept: Toggle Permissions Only 🔐", "Answer permission prompts in this pane, leave questions" },
-  terminal_max_accept_off_all = { "Auto-Accept: Off Everywhere", "Disarm every Rex pane and Herdr terminal" },
+  terminal_max_claude = { "TM: New Claude Tab…", "Name a tab and its Claude session, then pick the account" },
+  terminal_max_ids = { "TM: Ids of This Pane…", "Copy the session, window, block or client id, or go to a typed id" },
+  terminal_max_links = { "TM: Open File from Pane in Neovim…", "Open a path shown in this pane in the session's Neovim" },
+  terminal_max_worktree = { "TM: New Git Worktree…", "Add a worktree for a branch and open it in a new window" },
+  terminal_max_help = { "TM: Ctrl+A Keys…", "List the ctrl+a keys and run one" },
+  terminal_max_restore = { "TM: Restore Claude Sessions…", "Resume Claude in tabs named like a Claude session whose Claude is gone" },
+  terminal_max_accept = { "TM: Auto-Accept: Toggle This Pane ⚡", "Answer every dialog in this pane (the terminal-max supervisor answers)" },
+  terminal_max_accept_permissions = { "TM: Auto-Accept: Toggle Permissions Only 🔐", "Answer permission prompts in this pane, leave questions" },
+  terminal_max_accept_off_all = { "TM: Auto-Accept: Off Everywhere", "Disarm every Rex pane and Herdr terminal" },
 }
 
 for name, title in pairs(TITLES) do
@@ -417,7 +417,7 @@ for name, title in pairs(TITLES) do
     title = title[1],
     description = title[2],
     category = CATEGORY,
-    keywords = "terminal-max herdr",
+    keywords = "terminal-max tm herdr",
     run = actions[name],
   })
 end
