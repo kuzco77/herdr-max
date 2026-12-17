@@ -130,7 +130,8 @@ single-pane tabs: `[ui] pane_borders = "always"`.
 
 The same actions are in the command palette under "Terminal Max" (New Claude tab,
 Restore Claude sessions, Show pane / tab / agent ids, and the three auto-accept
-toggles), declared by `"palette"` in each mod's `mod.json`.
+toggles), declared by `"palette"` in each mod's `mod.json`. Every title starts with
+`TM: `, so typing `tm` lists them all.
 
 Herdr never updates a cloned layout. When `main-terminal-max` was cloned from an
 older Herdr (`cloned_from.version` below `herdr-app --version`), the installer
@@ -391,7 +392,7 @@ The keys follow the Herdr prefix menu (`rex/terminal_max/bindings.json`):
 | `ctrl+a` | sends `ctrl+a` to the program |
 
 `c`, `r`, `i`, `o`, `G`, `?`, `y`, `u` and `Y` are also in the command palette under
-**Terminal Max**.
+**Terminal Max**, each titled `TM: …`.
 
 Auto-accept in Rex: `y` / `u` run `terminal-max accept|permissions rex:<block>` (so
 `terminal-max y|u|off|Y` inside a Rex pane does the same), which records the block in

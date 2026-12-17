@@ -3,6 +3,6 @@
   "title": "Restore Claude",
   "overlay": { "kind": "dialog", "width": 640 },
   "palette": [
-    { "title": "Restore Claude sessions into their tabs", "group": "Terminal Max", "command": "mod.open", "args": { "name": "terminal-max-claude-restore" }, "words": "claude resume session restore" }
+    { "title": "TM: Restore Claude sessions into their tabs", "group": "Terminal Max", "command": "mod.open", "args": { "name": "terminal-max-claude-restore" }, "words": "claude resume session restore" }
   ]
 }
