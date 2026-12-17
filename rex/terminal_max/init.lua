@@ -62,6 +62,15 @@ local function new_window(label, options)
   }))
 end
 
+-- The app keeps showing the tab the key was pressed in, even though the new window is
+-- the session's active one; session.select switches it. A client action, so only for a
+-- key or palette run (ctx.client_id); a failure leaves the window open, just not shown.
+local function show_window(ctx, created)
+  if ctx.client_id and created and created.window_id then
+    pcall(rex.client.queue, "session.select", { session_id = ctx.session_id, window_id = created.window_id })
+  end
+end
+
 local actions = {}
 
 -- ctrl+a c ----------------------------------------------------------------------
@@ -84,7 +93,7 @@ function actions.terminal_max_claude(ctx)
   if account == nil then
     return
   end
-  new_window(claude.tab_name(name), { command = claude.launch_argv(account, name), cwd = block_pwd(ctx.block_id) })
+  show_window(ctx, new_window(claude.tab_name(name), { command = claude.launch_argv(account, name), cwd = block_pwd(ctx.block_id) }))
 end
 
 -- ctrl+a i ----------------------------------------------------------------------
