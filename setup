@@ -6,13 +6,17 @@
 #   ./setup remote <machine>...    copy this checkout to each hc machine and run `setup node` there
 #   ./setup remote --all           every machine in `hc machine ls`
 #   ./setup status [<machine>...]  what is installed here, or on those machines
+#   ./setup update                 pull origin/main now (clean checkout on main only), re-run
+#                                  ./setup and re-ship the hc machines that have a copy
+#   ./setup auto-update on|off     the 6-hourly `./setup update` job (on by default)
 #   ./setup uninstall              remove terminal-max from this machine (keeps config backups)
 #
 # "Everything that applies" means: the auto-accept supervisor (launchd / systemd), the
 # terminal-max-accept CLI, the terminal-max CLI (the ctrl-a menu as shell commands), the
 # herdr TUI plugin and keys (when the herdr server is running), the Herdr app mods,
 # keys and layout (when the Herdr window is open), and the Rex ctrl+a keys and
-# Terminal Max actions (when a Rex server is running). Installs of
+# Terminal Max actions (when a Rex server is running), and the auto-update job (when
+# this is a git checkout). Installs of
 # herdr-accept-tool, herdr-ids and herdr-claude-launcher are migrated and removed, and so
 # is an install from before the rename to terminal-max (herdr-max): its state is copied,
 # its supervisor, CLI, plugin, mods, keys and layout are replaced by the new names.
@@ -377,6 +381,197 @@ remote() {
   [ "$failed" -eq 0 ] || die "$failed machine(s) failed"
 }
 
+# --- auto-update ----------------------------------------------------------------
+
+# A launchd agent / systemd timer runs `./setup update` every 6 hours. It only
+# fast-forwards a clean checkout on main, then runs the new ./setup and re-ships the
+# hc machines that already have a copy. `./setup auto-update off` keeps it off across
+# re-runs of ./setup. Copies made by `./setup remote` are not git checkouts and get no job.
+update_label="dev.kuzco77.terminal-max-update"
+update_plist="$HOME/Library/LaunchAgents/$update_label.plist"
+update_unit="terminal-max-update"
+update_unit_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+update_off="$state_root/auto-update-off"
+update_lock="$state_root/update.lock"
+update_log="$state_root/update.log"
+update_interval=21600
+update_path="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+
+# Its own checkout only: a copy inside another repo (dotfiles in $HOME) is not one.
+is_checkout() { [ "$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null)" = "$(cd "$repo" && pwd -P)" ]; }
+
+# Writes $1 from stdin; returns 1 when the file already had that content. The job
+# re-runs ./setup from inside itself, so reloading an unchanged job would kill it.
+write_if_changed() {
+  local tmp="$1.tmp"
+  mkdir -p "$(dirname "$1")"
+  cat >"$tmp"
+  if [ -f "$1" ] && cmp -s "$tmp" "$1"; then
+    rm "$tmp"
+    return 1
+  fi
+  mv "$tmp" "$1"
+}
+
+install_updater() {
+  if ! is_checkout; then
+    skip "not a git checkout; auto-update skipped (the machine that ran ./setup remote updates this copy)"
+    return 0
+  fi
+  if [ -e "$update_off" ]; then
+    skip "auto-update off (./setup auto-update on)"
+    return 0
+  fi
+  mkdir -p "$state_root"
+  case "$(uname)" in
+    Darwin)
+      if write_if_changed "$update_plist" <<PLIST || ! launchctl print "gui/$(id -u)/$update_label" >/dev/null 2>&1; then
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>$update_label</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>$repo/setup</string>
+    <string>update</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>$update_path</string>
+  </dict>
+  <key>StartInterval</key><integer>$update_interval</integer>
+  <key>StandardOutPath</key><string>$update_log</string>
+  <key>StandardErrorPath</key><string>$update_log</string>
+</dict>
+</plist>
+PLIST
+        launchctl bootout "gui/$(id -u)/$update_label" 2>/dev/null || true
+        launchctl bootstrap "gui/$(id -u)" "$update_plist"
+      fi
+      ;;
+    Linux)
+      command -v systemctl >/dev/null || { skip "no systemctl; run ./setup update yourself"; return 0; }
+      local changed=0
+      write_if_changed "$update_unit_dir/$update_unit.service" <<UNIT && changed=1
+[Unit]
+Description=terminal-max auto-update
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash $repo/setup update
+Environment=PATH=$update_path
+StandardOutput=append:$update_log
+StandardError=append:$update_log
+UNIT
+      write_if_changed "$update_unit_dir/$update_unit.timer" <<UNIT && changed=1
+[Unit]
+Description=terminal-max auto-update every 6 hours
+
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=${update_interval}s
+
+[Install]
+WantedBy=timers.target
+UNIT
+      if [ "$changed" = 1 ] || ! systemctl --user is-active "$update_unit.timer" >/dev/null 2>&1; then
+        systemctl --user daemon-reload
+        systemctl --user enable --now "$update_unit.timer" >/dev/null 2>&1
+      fi
+      ;;
+    *) skip "no auto-update job for $(uname); run ./setup update yourself"; return 0 ;;
+  esac
+  ok "auto-update every 6h from origin/main (log: $update_log; ./setup auto-update off)"
+}
+
+remove_updater() {
+  case "$(uname)" in
+    Darwin)
+      launchctl bootout "gui/$(id -u)/$update_label" 2>/dev/null || true
+      rm -f "$update_plist"
+      ;;
+    Linux)
+      systemctl --user disable --now "$update_unit.timer" 2>/dev/null || true
+      rm -f "$update_unit_dir/$update_unit.service" "$update_unit_dir/$update_unit.timer"
+      systemctl --user daemon-reload 2>/dev/null || true
+      ;;
+  esac
+}
+
+auto_update() {
+  case "${1:-}" in
+    off)
+      mkdir -p "$state_root"
+      touch "$update_off"
+      remove_updater
+      ok "auto-update off; ./setup update still updates on demand"
+      ;;
+    on)
+      rm -f "$update_off"
+      install_updater
+      ;;
+    *) die "usage: ./setup auto-update on|off" ;;
+  esac
+}
+
+# One guarded update. Every "not now" is a skip with exit 0, so the job stays quiet.
+update() {
+  local branch old new
+  mkdir -p "$state_root"
+  step "== $(date '+%Y-%m-%d %H:%M:%S') update $repo"
+  if [ -d "$update_lock" ] && [ -n "$(find "$update_lock" -maxdepth 0 -mmin +60)" ]; then
+    rmdir "$update_lock"
+  fi
+  if ! mkdir "$update_lock" 2>/dev/null; then
+    skip "another update is running"
+    return 0
+  fi
+  trap 'rmdir "$update_lock" 2>/dev/null || true' EXIT
+  if ! is_checkout; then
+    skip "not a git checkout; the machine that ran ./setup remote updates this copy"
+    return 0
+  fi
+  branch="$(git -C "$repo" symbolic-ref --short -q HEAD || true)"
+  if [ "$branch" != main ]; then
+    skip "checkout is on '${branch:-a detached HEAD}', not main; not updating"
+    return 0
+  fi
+  if [ -n "$(git -C "$repo" status --porcelain --untracked-files=no)" ]; then
+    skip "checkout has uncommitted changes; not updating"
+    return 0
+  fi
+  git -C "$repo" fetch -q origin main
+  old="$(git -C "$repo" rev-parse HEAD)"
+  new="$(git -C "$repo" rev-parse origin/main)"
+  if [ "$old" = "$new" ]; then
+    skip "up to date at ${old:0:7}"
+    return 0
+  fi
+  if ! git -C "$repo" merge-base --is-ancestor HEAD origin/main; then
+    warn "main has commits that origin/main does not; not updating"
+    return 0
+  fi
+  git -C "$repo" merge -q --ff-only origin/main
+  ok "updated ${old:0:7}..${new:0:7}"
+  git -C "$repo" log --oneline "$old..$new" | sed 's/^/    /'
+  # The new ./setup applies the update and releases the lock (exec skips the EXIT trap).
+  exec bash "$repo/setup" _apply-update
+}
+
+apply_update() {
+  local machine
+  trap 'rmdir "$update_lock" 2>/dev/null || true' EXIT
+  bash "$repo/setup" || warn "./setup failed after the update; fix it and run ./setup"
+  command -v hc >/dev/null || return 0
+  for machine in $(all_machines 2>/dev/null); do
+    if hc exec --on "$machine" --timeout 30 sh -c "test -f \"$remote_dir/setup\"" >/dev/null 2>&1; then
+      (remote "$machine") || warn "could not update $machine"
+    fi
+  done
+}
+
 # --- status ---------------------------------------------------------------------
 
 supervisor_state() {
@@ -408,6 +603,13 @@ status_local() {
   fi
   if [ -d "$app_home/mods" ]; then
     printf '  app mods     %s\n' "$(cd "$app_home/mods" && ls -d terminal-max-* 2>/dev/null | tr '\n' ' ' | grep . || echo "none")"
+  fi
+  if [ -e "$update_off" ]; then
+    printf '  auto-update  off\n'
+  elif [ -f "$update_plist" ] || [ -f "$update_unit_dir/$update_unit.timer" ]; then
+    printf '  auto-update  every 6h; last: %s\n' "$(grep -E '^  [✓!-] ' "$update_log" 2>/dev/null | tail -1 | sed 's/^  //' | grep . || echo "not run yet")"
+  else
+    printf '  auto-update  not installed\n'
   fi
   [ ! -f "$HOME/Library/LaunchAgents/$legacy_label.plist" ] || printf '  legacy       %s still installed (run ./setup)\n' "$legacy_label"
   [ ! -f "$HOME/Library/LaunchAgents/$old_label.plist" ] || printf '  legacy       %s still installed (run ./setup)\n' "$old_label"
@@ -450,6 +652,8 @@ uninstall() {
   fi
   bash "$repo/accept/scripts/install-supervisor.sh" --uninstall >/dev/null
   ok "removed supervisor"
+  remove_updater
+  ok "removed auto-update job"
   local link
   for link in "$cli_link" "$old_cli_link"; do
     if [ -L "$link" ]; then
@@ -482,6 +686,7 @@ setup_all() {
   install_tui
   install_app
   install_rex
+  install_updater
   step "done. ./setup status shows what is installed; ./setup remote --all sets up your hc machines"
 }
 
@@ -490,6 +695,9 @@ case "${1:-}" in
   node) setup_node ;;
   remote) shift; remote "$@" ;;
   status) shift; status "$@" ;;
+  update) update ;;
+  _apply-update) apply_update ;;
+  auto-update) shift; auto_update "$@" ;;
   uninstall) uninstall ;;
   -h|--help|help) awk 'NR > 1 && !/^#/ { exit } NR > 1 { sub(/^# ?/, ""); print }' "$0" ;;
   *) die "unknown command '$1' (see ./setup --help)" ;;
