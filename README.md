@@ -381,6 +381,7 @@ The keys follow the Herdr prefix menu (`rex/terminal_max/bindings.json`):
 | `w` / `g` | change session |
 | `s` / `b` | settings / sidebar |
 | `c` | new Claude tab: type the tab + session name, pick `claude`, `clj`, `cls` or `cld`; the window starts in the focused pane's folder |
+| `r` | restore Claude sessions: tabs (windows) named like a Claude session whose Claude is gone get `cd <folder> && <account> --resume <id>` typed into their shell; a list, all ticked, current tab first |
 | `i` | ids of the focused pane (session, window, block, client, agent, state, pwd): choose one to copy it, `All` for `label=value` pairs, `Go to…` to focus a typed id |
 | `o` | open a file path shown in the pane (with `:line` or `:line:col`) in the session's Neovim, or in a new `editor` window when none runs; several paths: pick one |
 | `y` / `u` | auto-accept on this pane: toggle every dialog `⚡` / permission prompts only `🔐`; the pane label gets the marker |
@@ -389,7 +390,7 @@ The keys follow the Herdr prefix menu (`rex/terminal_max/bindings.json`):
 | `?` | every key above in a list; choosing one runs it |
 | `ctrl+a` | sends `ctrl+a` to the program |
 
-`c`, `i`, `o`, `G`, `?`, `y`, `u` and `Y` are also in the command palette under
+`c`, `r`, `i`, `o`, `G`, `?`, `y`, `u` and `Y` are also in the command palette under
 **Terminal Max**.
 
 Auto-accept in Rex: `y` / `u` run `terminal-max accept|permissions rex:<block>` (so
@@ -412,8 +413,7 @@ is armed (Rex pane, Herdr app terminal or herdr TUI pane): `terminal-max statusl
 (such as ccstatusline) and put the marker in front, run
 `terminal-max statusline-install --wrap` (one-time backup
 `~/.claude/settings.json.terminal-max-backup`).
-`o` reads the screen and 200 lines above it. Not ported yet: Claude restore
-and the pane header (the plan for those is `docs/plans/rex-port-batch-2.md`);
+`o` reads the screen and 200 lines above it. Not ported: the pane header, since Rex draws its own;
 Cmd-click on a file link opens it in the system app, since Rex sends no click event.
 `o` and `G` do not support sessions on another host yet, and `i` copies with `pbcopy` on the
 machine whose Rex config runs the action.

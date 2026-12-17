@@ -24,6 +24,11 @@ t.test("init.lua calls only Rex functions this Rex has", function()
         break
       end
     end
+    -- What the code calls must be callable: a function, or a table with __call.
+    if ok and not path:find("^session%.") and not path:find("^client%.") then
+      local mt = type(value) == "table" and getmetatable(value)
+      ok = type(value) == "function" or (mt and mt.__call ~= nil) or false
+    end
     if not ok then
       missing[#missing + 1] = "rex." .. path
     end
