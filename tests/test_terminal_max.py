@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -284,6 +285,14 @@ class RexTest(unittest.TestCase):
         code, _, err, _ = self.run_main(["ids"])
         self.assertEqual(code, 1)
         self.assertIn("ctrl+a", err)
+
+    def test_claude_opens_a_rex_window_in_this_folder(self) -> None:
+        with mock.patch.object(cli, "_run", return_value="") as run:
+            code, out, _, _ = self.run_main(["c", "clj", "fix", "login"])
+        self.assertEqual(code, 0)
+        run.assert_called_once_with(
+            ["rex", "window", "new", "fix login", "--cwd", os.getcwd(), "--", *cli.launch_argv("clj", "fix login")])
+        self.assertIn("new Claude window 'fix login' (clj)", out)
 
 
 class StatuslineTest(unittest.TestCase):
