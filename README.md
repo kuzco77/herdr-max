@@ -41,6 +41,7 @@ One script, safe to re-run. It checks each piece and only changes what is missin
 | herdr TUI plugin `terminal-max` + default keys in `~/.config/herdr/config.toml` | herdr TUI is installed and its server is running (optional) |
 | Herdr app mods, keys and layout `main-terminal-max` | Herdr window is open |
 | Rex `ctrl+a` keys and Terminal Max actions in `~/.config/rex/init.lua` | a Rex server is running |
+| auto-update job (launchd agent `dev.kuzco77.terminal-max-update`, systemd user timer `terminal-max-update`) | this is a git checkout and auto-update is not off |
 
 Keys already bound to something else are left alone and reported. Earlier installs
 of herdr-accept-tool, herdr-ids and herdr-claude-launcher are migrated (armed panes,
@@ -53,6 +54,26 @@ terminals). Re-run it after changing this checkout to update the remotes.
 
 `./setup uninstall` removes terminal-max from this machine and keeps config backups
 (`*.terminal-max-backup`) and state.
+
+### Auto-update
+
+Every 6 hours the job runs `./setup update`, which fetches `origin/main` and
+fast-forwards this checkout only when it is on `main`, has no uncommitted changes and
+no commits of its own. Anything else is logged as a skip and left alone. After a
+fast-forward it runs the new `./setup` (supervisor, mods, Rex reload) and re-ships the
+`hc` machines that already have a `./setup remote` copy. Copies are not git checkouts,
+so they get no job of their own.
+
+```bash
+./setup update             # the same, now
+./setup auto-update off    # remove the job; stays off when ./setup runs again
+./setup auto-update on
+```
+
+The log is `~/.local/state/terminal-max/update.log`; `./setup status` shows the last
+result. Auto-update runs whatever is pushed to `main` on every machine with the job,
+the auto-accept supervisor included, so only people you trust should be able to push
+to `main`.
 
 Requirements: Python 3.9+ (stdlib only), bash, the Herdr app (open it once so it
 installs `hc` and `herdr-app` in `~/.local/bin`), and the `clj` / `cls` / `cld` zsh
