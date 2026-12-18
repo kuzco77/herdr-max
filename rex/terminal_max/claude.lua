@@ -44,4 +44,23 @@ function M.tab_name(name)
   return trimmed ~= "" and trimmed or M.DEFAULT_NAME
 end
 
+-- The client action that shows the new window, with its arguments, or nil. The app
+-- looks a session_id up on the server that ran the action, this Mac's, so a session on
+-- another host (ctx.server) would not be found there; client.tab.goto needs no id and
+-- acts on the session the key was pressed in. windows: the session's, in tab order.
+function M.show_action(ctx, window_id, windows)
+  if not ctx.client_id or not window_id then
+    return nil
+  end
+  if not ctx.server then
+    return "session.select", { session_id = ctx.session_id, window_id = window_id }
+  end
+  for i, window in ipairs(windows or {}) do
+    if window.window_id == window_id then
+      return "client.tab.goto", { index = i }
+    end
+  end
+  return nil
+end
+
 return M

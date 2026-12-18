@@ -13,6 +13,8 @@ local worktree = require("terminal_max.worktree")
 local TERMINAL = "com.superlogical.terminal"
 local SHELL = "com.superlogical.terminal.shell"
 local CATEGORY = "Terminal Max"
+-- This module's folder as Rex loaded it (a link into the checkout); ../../ is the checkout.
+local DIR = debug.getinfo(1, "S").source:match("^@?(.*/)")
 
 local function must(result, err)
   if result == nil then
@@ -62,6 +64,36 @@ local function new_window(label, options)
   }))
 end
 
+-- The app keeps showing the tab the key was pressed in, even though the new window is
+-- the session's active one; a client action switches it (claude.show_action). Only for
+-- a key or palette run (ctx.client_id); a failure leaves the window open, just not shown.
+local function show_window(ctx, created)
+  local window_id = created and created.window_id
+  local windows
+  if ctx.server and window_id then
+    local view = rex.session.view({})
+    windows = view and view.windows
+  end
+  local action, args = claude.show_action(ctx, window_id, windows)
+  if action then
+    pcall(rex.client.queue, action, args)
+  end
+end
+
+-- The name, or name-2, name-3, … when a window in this session or a live Claude on this
+-- machine has it (`terminal-max free-name`). Claude renames a session that takes a live
+-- one's name, so the tab and ctrl+a r would no longer match it. Any failure keeps the name.
+local function free_name(name)
+  local argv = { "python3", DIR .. "../../scripts/terminal_max.py", "free-name", name }
+  local view = rex.session.view({})
+  for _, window in ipairs((view and view.windows) or {}) do
+    argv[#argv + 1] = window.label or ""
+  end
+  local r = rex.exec(argv, { env = accept.env(os.getenv("HOME") or ""), timeout = 5 })
+  local picked = r and r.ok and trim(r.stdout) or ""
+  return picked ~= "" and picked or name
+end
+
 local actions = {}
 
 -- ctrl+a c ----------------------------------------------------------------------
@@ -84,7 +116,10 @@ function actions.terminal_max_claude(ctx)
   if account == nil then
     return
   end
-  new_window(claude.tab_name(name), { command = claude.launch_argv(account, name), cwd = block_pwd(ctx.block_id) })
+  if name ~= "" then
+    name = free_name(name)
+  end
+  show_window(ctx, new_window(claude.tab_name(name), { command = claude.launch_argv(account, name), cwd = block_pwd(ctx.block_id) }))
 end
 
 -- ctrl+a i ----------------------------------------------------------------------
@@ -251,8 +286,6 @@ function actions.terminal_max_worktree(ctx)
 end
 
 -- ctrl+a y / u / shift+y ----------------------------------------------------------
-
-local DIR = debug.getinfo(1, "S").source:match("^@?(.*/)")
 
 local function run_accept(command, block)
   local r, err = rex.exec(accept.argv(DIR, command, block), { env = accept.env(os.getenv("HOME") or ""), timeout = 20 })
