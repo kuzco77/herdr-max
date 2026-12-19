@@ -103,5 +103,20 @@ class SwitchAccountTest(unittest.TestCase):
         self.assertIn("not inside a Rex pane", r.stderr)
 
 
+    def test_setup_links_the_skill_into_every_config_folder(self) -> None:
+        for name in (".claude", ".claude-acct"):
+            (self.home / name).mkdir(exist_ok=True)
+            (self.home / name / "settings.json").write_text("{}")
+        setup = SCRIPT.parents[4] / "setup"
+        env = {"HOME": str(self.home), "PATH": os.environ["PATH"]}
+        r = subprocess.run(["bash", str(setup), "_skills", "install"], env=env, capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        for name in (".claude", ".claude-acct"):
+            self.assertEqual(os.readlink(self.home / name / "skills" / "switch-account"), str(SCRIPT.parents[1]))
+        r = subprocess.run(["bash", str(setup), "_skills", "uninstall"], env=env, capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse(os.path.lexists(self.home / ".claude" / "skills" / "switch-account"))
+
+
 if __name__ == "__main__":
     unittest.main()
