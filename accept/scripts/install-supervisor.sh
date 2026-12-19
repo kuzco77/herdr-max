@@ -117,10 +117,21 @@ install_launchd() {
 </dict>
 </plist>
 PLIST
-  local domain
+  local domain tries=0 error
   domain="gui/$(id -u)"
   launchctl bootout "$domain/$label" 2>/dev/null || true
-  launchctl bootstrap "$domain" "$plist"
+  # bootout can return while a busy supervisor is still exiting; bootstrap then fails
+  # with "5: Input/output error". Wait up to 10s for launchd to drop the job, then retry.
+  while launchctl print "$domain/$label" >/dev/null 2>&1 && [ "$tries" -lt 20 ]; do
+    tries=$((tries + 1))
+    sleep 0.5
+  done
+  tries=0
+  until error="$(launchctl bootstrap "$domain" "$plist" 2>&1)"; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 5 ] || die "launchctl bootstrap failed 5 times: $error"
+    sleep 1
+  done
   launchctl kickstart -k "$domain/$label"
 }
 
