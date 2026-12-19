@@ -42,7 +42,7 @@ One script, safe to re-run. It checks each piece and only changes what is missin
 | herdr TUI plugin `terminal-max` + default keys in `~/.config/herdr/config.toml` | herdr TUI is installed and its server is running (optional) |
 | Herdr app mods, keys and layout `main-terminal-max` | Herdr window is open |
 | Rex `ctrl+a` keys and Terminal Max actions in `~/.config/rex/init.lua` | a Rex server is running |
-| Claude Code skills `fork-question` and `fork-done`, linked into `<config>/skills/` | for each Claude config folder here (`~/.claude` and every `~/.claude-<name>` with a `settings.json`), not on remotes |
+| Claude Code skills `fork-question`, `fork-done` and `switch-account`, linked into `<config>/skills/` | for each Claude config folder here (`~/.claude` and every `~/.claude-<name>` with a `settings.json`), not on remotes |
 | auto-update job (launchd agent `dev.kuzco77.terminal-max-update`, systemd user timer `terminal-max-update`) | this is a git checkout and auto-update is not off |
 
 Keys already bound to something else are left alone and reported. Earlier installs
@@ -256,6 +256,20 @@ cancels. Each tab's shell runs `cd <session folder> && <alias> --resume <session
   tabs, sent as `python3 -c` through `hc`, so a remote needs only `python3`. On a
   large history the lookup takes a few seconds. A machine that cannot be reached
   is reported in the dialog; the other machines' tabs still restore.
+
+### Switch account: `/switch-account` (Rex only)
+
+A Claude Code skill. Inside a running Claude, `/switch-account cld` (or `claude`,
+`clj`, `cls`; no argument asks) resumes this same session, with its id, history and
+name, as that account, in the same tab. `./setup` links it into every Claude config
+folder on this machine, like the fork skills.
+
+The accounts share one projects folder, so `<alias> --resume <id>` finds a session
+any account started. `claude/skills/switch-account/scripts/switch.sh` splits a new
+pane beside the current one, in the session's folder. That pane waits for the old
+Claude to exit, then runs `<alias> --resume <id>` and ends in a zsh. About a second
+later the old pane is closed, which ends the old Claude. A switch to the account the
+session already runs as is refused.
 
 ## ids
 

@@ -15,8 +15,8 @@
 # terminal-max-accept CLI, the terminal-max CLI (the ctrl-a menu as shell commands), the
 # herdr TUI plugin and keys (when the herdr server is running), the Herdr app mods,
 # keys and layout (when the Herdr window is open), and the Rex ctrl+a keys and
-# Terminal Max actions (when a Rex server is running), the fork-question / fork-done
-# Claude Code skills (in every Claude config folder here), and the auto-update job (when
+# Terminal Max actions (when a Rex server is running), the fork-question / fork-done /
+# switch-account Claude Code skills (in every Claude config folder here), and the auto-update job (when
 # this is a git checkout). Installs of
 # herdr-accept-tool, herdr-ids and herdr-claude-launcher are migrated and removed, and so
 # is an install from before the rename to terminal-max (herdr-max): its state is copied,
@@ -37,7 +37,8 @@ cli_link="$HOME/.local/bin/terminal-max-accept"
 legacy_cli_link="$HOME/.local/bin/herdr-accept-tool"
 old_cli_link="$HOME/.local/bin/herdr-max-accept"
 menu_link="$HOME/.local/bin/terminal-max"
-skills_src="$repo/fork/skills"
+# Folders of Claude Code skills; each <folder>/<name> is linked into <config>/skills/<name>.
+skill_sources=("$repo/fork/skills" "$repo/claude/skills")
 old_label="dev.kuzco77.herdr-max-supervisor"
 tui_config="$HOME/.config/herdr/config.toml"
 tui_plugin_state="$HOME/.local/state/herdr/plugins"
@@ -204,42 +205,48 @@ install_statusline() {
 
 # Fills config_dirs with every Claude config folder here: ~/.claude and the per-account
 # ~/.claude-<name> (CLAUDE_CONFIG_DIR). Other ~/.claude-* folders (routers, bridges) have
-# no settings.json. Fills skill_names from fork/skills. Returns 1 when there is no folder
-# (bash 3.2 treats "${empty[@]}" as unbound under set -u, so callers stop there).
+# no settings.json. Fills skill_names and, at the same index, skill_paths from
+# skill_sources. Returns 1 when there is no folder (bash 3.2 treats "${empty[@]}" as
+# unbound under set -u, so callers stop there).
 find_skill_targets() {
-  local dir
+  local dir src
   config_dirs=()
   skill_names=()
+  skill_paths=()
   for dir in "$HOME/.claude" "$HOME"/.claude-*; do
     [ -f "$dir/settings.json" ] && config_dirs+=("$dir")
   done
-  for dir in "$skills_src"/*/; do
-    skill_names+=("$(basename "$dir")")
+  for src in "${skill_sources[@]}"; do
+    for dir in "$src"/*/; do
+      skill_names+=("$(basename "$dir")")
+      skill_paths+=("${dir%/}")
+    done
   done
   [ "${#config_dirs[@]}" -gt 0 ]
 }
 
-# A link terminal-max made: into fork/skills of this or any other checkout (a moved
-# checkout or a worktree leaves those behind).
-is_skill_link() { [ -L "$1" ] && case "$(readlink "$1")" in */fork/skills/"$2") true ;; *) false ;; esac; }
+# A link terminal-max made: into fork/skills or claude/skills of this or any other
+# checkout (a moved checkout or a worktree leaves those behind).
+is_skill_link() { [ -L "$1" ] && case "$(readlink "$1")" in */fork/skills/"$2"|*/claude/skills/"$2") true ;; *) false ;; esac; }
 
-# Links each fork/skills/<name> into <config>/skills/<name>, so a pull updates them.
+# Links each skill folder into <config>/skills/<name>, so a pull updates them.
 # Anything else already at that path (a folder, a link elsewhere) is left alone and reported.
 install_skills() {
-  local dir name target
+  local dir i name target
   if ! find_skill_targets; then
-    skip "no Claude config folder (~/.claude*); fork-question / fork-done skills skipped"
+    skip "no Claude config folder (~/.claude*); Claude Code skills skipped"
     return 0
   fi
   for dir in "${config_dirs[@]}"; do
     mkdir -p "$dir/skills"
-    for name in "${skill_names[@]}"; do
+    for i in "${!skill_names[@]}"; do
+      name="${skill_names[$i]}"
       target="$dir/skills/$name"
       if { [ -e "$target" ] || [ -L "$target" ]; } && ! is_skill_link "$target" "$name"; then
         warn "skill $name: $target is not a terminal-max link; left alone (remove it and re-run)"
         continue
       fi
-      ln -sfn "$skills_src/$name" "$target"
+      ln -sfn "${skill_paths[$i]}" "$target"
     done
   done
   ok "skills ${skill_names[*]} in ${#config_dirs[@]} Claude config folder(s)"
@@ -261,11 +268,11 @@ uninstall_skills() {
 
 # The config folders whose skill links all point at this checkout.
 skills_status() {
-  local dir name linked=()
+  local dir i linked=()
   if find_skill_targets; then
     for dir in "${config_dirs[@]}"; do
-      for name in "${skill_names[@]}"; do
-        [ "$(readlink "$dir/skills/$name" 2>/dev/null)" = "$skills_src/$name" ] || continue 2
+      for i in "${!skill_names[@]}"; do
+        [ "$(readlink "$dir/skills/${skill_names[$i]}" 2>/dev/null)" = "${skill_paths[$i]}" ] || continue 2
       done
       linked+=("$(basename "$dir")")
     done
