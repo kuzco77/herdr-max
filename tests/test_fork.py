@@ -104,6 +104,21 @@ class ForkOpenTest(ForkTestCase):
         self.assertIn("FORK_DEPTH=2", split)
         self.assertEqual(split[-2:], ["--name", "fork"], "no question: no prompt argument")
 
+    def test_split_flag_overrides_the_default_direction(self) -> None:
+        result = self.run_script(OPEN, "--below", "why?", REX_BLOCK="block:parent")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        result = self.run_script(OPEN, "--right", REX_BLOCK="block:parent", FORK_DEPTH="1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        result = self.run_script(OPEN, "--below", "why?", HC_TERMINAL_ID="t4")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        first, nested = self.calls("rex")
+        self.assertIn("--split=below", first)
+        self.assertEqual(first[-2:], ["--", "why?"], "the flag is not part of the question")
+        self.assertIn("--split=right", nested)
+        self.assertEqual(nested[-2:], ["--name", "fork"])
+        _, opened = self.calls("herdr-app")
+        self.assertEqual(opened[opened.index("--place") + 1], "down")
+
     def test_long_dashed_question_keeps_a_short_label_and_the_full_prompt(self) -> None:
         question = "-p flag vs --print:\nwhich one should I use for scripts in CI?"
         result = self.run_script(OPEN, question, REX_BLOCK="block:parent")

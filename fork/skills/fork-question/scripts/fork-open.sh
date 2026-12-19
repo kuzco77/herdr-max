@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
 # Open a forked branch of the current Claude Code session in a split pane (Herdr or Rex).
-# Usage: fork-open.sh [question...]
+# Usage: fork-open.sh [--right|--below] [question...]
+#   Default: right for a first branch, below for a branch of a branch.
 set -euo pipefail
 
 die() { echo "fork-open: $*" >&2; exit 1; }
 
+split=""
+case "${1:-}" in
+  --right) split=right; shift ;;
+  --below) split=below; shift ;;
+esac
 question="${*:-}"
 parent_sid="${CLAUDE_CODE_SESSION_ID:-}"
 [[ -n "$parent_sid" ]] || die "CLAUDE_CODE_SESSION_ID is not set; run this from inside Claude Code"
@@ -32,6 +38,10 @@ with open(sys.argv[1], encoding="utf-8", errors="replace") as f:
 
 branch_sid="$(python3 -c 'import uuid; print(uuid.uuid4())')"
 depth=$(( ${FORK_DEPTH:-0} + 1 ))
+if [[ -z "$split" ]]; then
+  split=right
+  (( depth > 1 )) && split=below
+fi
 forks_dir="$config_dir/forks"
 mkdir -p "$forks_dir"
 summary="$forks_dir/$branch_sid.md"
@@ -55,7 +65,7 @@ fork_env=("FORK_DEPTH=$depth" "FORK_SUMMARY=$summary")
 # herdr-core wins over Rex when both are set, as everywhere else in terminal-max.
 if [[ -n "${HC_TERMINAL_ID:-}" ]] && command -v herdr-app >/dev/null; then
   place=right
-  (( depth > 1 )) && place=down
+  [[ "$split" == below ]] && place=down
   argv_json="$(python3 -c 'import json, sys; print(json.dumps(sys.argv[1:]))' \
     env FORK_MUX=herdr "FORK_PARENT=$HC_TERMINAL_ID" "${fork_env[@]}" "$claude_bin" "${claude_args[@]}")"
   # terminal.open splits the focused pane; focus may have moved during Claude's turn.
@@ -64,8 +74,7 @@ if [[ -n "${HC_TERMINAL_ID:-}" ]] && command -v herdr-app >/dev/null; then
   where="label=$label"
   mux=herdr
 elif [[ -n "${REX_BLOCK:-}" ]] && command -v rex >/dev/null; then
-  direction=right
-  (( depth > 1 )) && direction=below
+  direction="$split"
   rex_env=(--env FORK_MUX=rex --env "FORK_PARENT=$REX_BLOCK")
   for kv in "${fork_env[@]}"; do rex_env+=(--env "$kv"); done
   block="$(rex split -b "$REX_BLOCK" --split="$direction" -c "$session_cwd" --label "$label" \

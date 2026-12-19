@@ -310,6 +310,8 @@ the main answer. Run them inside Claude Code in a Rex pane or a Herdr app termin
   scrolls. Leave out the question to open an empty branch.
 - `/fork-question` inside a branch opens a branch of that branch. Those split
   below instead of right, so panes do not get too narrow.
+- `/fork-question --right <question>` or `--below <question>` picks the split
+  yourself (side by side, or one above the other).
 - `/fork-done` in a branch writes a short summary (questions asked, takeaways,
   open points) to `<config>/forks/<branch session>.md`. It then types a
   `[fork-return]` message into the parent pane, which replies with a recap of

@@ -1,7 +1,7 @@
 ---
 name: fork-question
 description: Open a side branch of the current Claude conversation in a split Rex or Herdr pane, so the user can ask nested follow-up questions while the current answer stays on screen. Use when the user runs /fork-question, or asks to fork, branch off, or ask a side question in a new pane.
-argument-hint: "[question]"
+argument-hint: "[--right|--below] [question]"
 ---
 
 # fork-question
@@ -19,6 +19,15 @@ side question there; this pane stays untouched.
    ```sh
    bash "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/fork-question/scripts/fork-open.sh" '<question>'
    ```
+
+   If the user's arguments start with `--right` or `--below`, pass that flag first, unquoted
+   and separate from the question:
+
+   ```sh
+   bash "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/fork-question/scripts/fork-open.sh" --below '<question>'
+   ```
+
+   Without a flag the branch opens to the right, or below when this pane is already a branch.
 
 2. On success, reply with one line only, e.g.
    `Branch opened beside this pane. Run /fork-done there when finished.`
