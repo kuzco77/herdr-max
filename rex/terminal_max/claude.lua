@@ -30,12 +30,15 @@ except (OSError, termios.error):
 
 -- argv for the window: `<alias> -n <name>` with the name prefilled. The aliases are zsh
 -- functions, so it runs in an interactive zsh; the name reaches the script as $1, so it
--- is never parsed as shell.
+-- is never parsed as shell. When Claude exits, the window becomes an interactive zsh, so
+-- Rex does not close the tab and ctrl+a r finds a shell to resume in.
+M.KEEP_SHELL = "; exec zsh -i"
+
 function M.launch_argv(alias, name)
   if not name or name == "" then
-    return { "zsh", "-ic", alias }
+    return { "zsh", "-ic", alias .. M.KEEP_SHELL }
   end
-  local script = 'python3 -c "$2" "$1" 2>/dev/null; ' .. alias .. ' -n "$1"'
+  local script = 'python3 -c "$2" "$1" 2>/dev/null; ' .. alias .. ' -n "$1"' .. M.KEEP_SHELL
   return { "zsh", "-ic", script, "terminal-max-claude", name, M.PREFILL }
 end
 
