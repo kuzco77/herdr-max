@@ -15,7 +15,8 @@
 # terminal-max-accept CLI, the terminal-max CLI (the ctrl-a menu as shell commands), the
 # herdr TUI plugin and keys (when the herdr server is running), the Herdr app mods,
 # keys and layout (when the Herdr window is open), and the Rex ctrl+a keys and
-# Terminal Max actions (when a Rex server is running), and the auto-update job (when
+# Terminal Max actions (when a Rex server is running), the fork-question / fork-done
+# Claude Code skills (in every Claude config folder here), and the auto-update job (when
 # this is a git checkout). Installs of
 # herdr-accept-tool, herdr-ids and herdr-claude-launcher are migrated and removed, and so
 # is an install from before the rename to terminal-max (herdr-max): its state is copied,
@@ -36,6 +37,7 @@ cli_link="$HOME/.local/bin/terminal-max-accept"
 legacy_cli_link="$HOME/.local/bin/herdr-accept-tool"
 old_cli_link="$HOME/.local/bin/herdr-max-accept"
 menu_link="$HOME/.local/bin/terminal-max"
+skills_src="$repo/fork/skills"
 old_label="dev.kuzco77.herdr-max-supervisor"
 tui_config="$HOME/.config/herdr/config.toml"
 tui_plugin_state="$HOME/.local/state/herdr/plugins"
@@ -196,6 +198,83 @@ install_statusline() {
     *"now runs"*|*"already shows"*) ok "$message" ;;
     *) skip "$message" ;;
   esac
+}
+
+# --- Claude Code skills -----------------------------------------------------------
+
+# Fills config_dirs with every Claude config folder here: ~/.claude and the per-account
+# ~/.claude-<name> (CLAUDE_CONFIG_DIR). Other ~/.claude-* folders (routers, bridges) have
+# no settings.json. Fills skill_names from fork/skills. Returns 1 when there is no folder
+# (bash 3.2 treats "${empty[@]}" as unbound under set -u, so callers stop there).
+find_skill_targets() {
+  local dir
+  config_dirs=()
+  skill_names=()
+  for dir in "$HOME/.claude" "$HOME"/.claude-*; do
+    [ -f "$dir/settings.json" ] && config_dirs+=("$dir")
+  done
+  for dir in "$skills_src"/*/; do
+    skill_names+=("$(basename "$dir")")
+  done
+  [ "${#config_dirs[@]}" -gt 0 ]
+}
+
+# A link terminal-max made: into fork/skills of this or any other checkout (a moved
+# checkout or a worktree leaves those behind).
+is_skill_link() { [ -L "$1" ] && case "$(readlink "$1")" in */fork/skills/"$2") true ;; *) false ;; esac; }
+
+# Links each fork/skills/<name> into <config>/skills/<name>, so a pull updates them.
+# Anything else already at that path (a folder, a link elsewhere) is left alone and reported.
+install_skills() {
+  local dir name target
+  if ! find_skill_targets; then
+    skip "no Claude config folder (~/.claude*); fork-question / fork-done skills skipped"
+    return 0
+  fi
+  for dir in "${config_dirs[@]}"; do
+    mkdir -p "$dir/skills"
+    for name in "${skill_names[@]}"; do
+      target="$dir/skills/$name"
+      if { [ -e "$target" ] || [ -L "$target" ]; } && ! is_skill_link "$target" "$name"; then
+        warn "skill $name: $target is not a terminal-max link; left alone (remove it and re-run)"
+        continue
+      fi
+      ln -sfn "$skills_src/$name" "$target"
+    done
+  done
+  ok "skills ${skill_names[*]} in ${#config_dirs[@]} Claude config folder(s)"
+}
+
+uninstall_skills() {
+  local dir name target
+  find_skill_targets || return 0
+  for dir in "${config_dirs[@]}"; do
+    for name in "${skill_names[@]}"; do
+      target="$dir/skills/$name"
+      if is_skill_link "$target" "$name"; then
+        rm "$target"
+        ok "removed skill $name from $dir"
+      fi
+    done
+  done
+}
+
+# The config folders whose skill links all point at this checkout.
+skills_status() {
+  local dir name linked=()
+  if find_skill_targets; then
+    for dir in "${config_dirs[@]}"; do
+      for name in "${skill_names[@]}"; do
+        [ "$(readlink "$dir/skills/$name" 2>/dev/null)" = "$skills_src/$name" ] || continue 2
+      done
+      linked+=("$(basename "$dir")")
+    done
+  fi
+  if [ "${#linked[@]}" -gt 0 ]; then
+    printf '%s\n' "${linked[*]}"
+  else
+    printf 'not installed\n'
+  fi
 }
 
 # --- Rex -------------------------------------------------------------------------
@@ -591,6 +670,7 @@ status_local() {
   fi
   printf '  cli          %s\n' "$( [ -L "$cli_link" ] && readlink "$cli_link" || echo "not installed")"
   printf '  menu cli     %s\n' "$( [ -L "$menu_link" ] && readlink "$menu_link" || echo "not installed")"
+  printf '  skills       %s\n' "$(skills_status)"
   if tui_server_up; then
     root="$(plugin_root terminal-max)"
     printf '  tui plugin   %s\n' "${root:-not linked}"
@@ -665,6 +745,7 @@ uninstall() {
     rm "$menu_link"
     ok "removed CLI terminal-max"
   fi
+  uninstall_skills
   skip "state in $state_dir kept"
 }
 
@@ -683,6 +764,7 @@ setup_all() {
   setup_node
   install_menu_cli
   install_statusline
+  install_skills
   install_tui
   install_app
   install_rex
@@ -697,6 +779,14 @@ case "${1:-}" in
   status) shift; status "$@" ;;
   update) update ;;
   _apply-update) apply_update ;;
+  _skills)
+    case "${2:-}" in
+      install) install_skills ;;
+      uninstall) uninstall_skills ;;
+      status) skills_status ;;
+      *) die "usage: ./setup _skills install|uninstall|status" ;;
+    esac
+    ;;
   auto-update) shift; auto_update "$@" ;;
   uninstall) uninstall ;;
   -h|--help|help) awk 'NR > 1 && !/^#/ { exit } NR > 1 { sub(/^# ?/, ""); print }' "$0" ;;
