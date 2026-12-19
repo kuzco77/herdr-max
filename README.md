@@ -9,6 +9,7 @@ Three herdr tools in one plugin, for both the herdr TUI and the Herdr desktop ap
 | ids | `ids/` | popup listing the focused pane's workspace / tab / pane / agent ids, press a number to copy one; labels every TUI pane border `<name> - <pane id>` |
 | accept | `accept/` | auto-answer Claude Code and Antigravity CLI prompts on armed panes (all dialogs `⚡` or permissions only `🔐`), driven by a launchd supervisor |
 | nvim | `nvim/` | Herdr app only: Ctrl/Cmd-clicking a file link in a terminal opens it at its `:line:column` in the space's Neovim, or in a new `editor` tab when the space has none |
+| fork | `fork/` | Claude Code skills `/fork-question` and `/fork-done`: ask a side question in a forked copy of the conversation in a split pane (Rex or Herdr app), then send a short summary back to the original pane |
 
 Renamed from **herdr-max** on 2026-12-16 (repo `kuzco77/terminal-max`). Run `./setup`
 right after pulling, with the Herdr window open, to move an existing install over: it
@@ -41,6 +42,7 @@ One script, safe to re-run. It checks each piece and only changes what is missin
 | herdr TUI plugin `terminal-max` + default keys in `~/.config/herdr/config.toml` | herdr TUI is installed and its server is running (optional) |
 | Herdr app mods, keys and layout `main-terminal-max` | Herdr window is open |
 | Rex `ctrl+a` keys and Terminal Max actions in `~/.config/rex/init.lua` | a Rex server is running |
+| Claude Code skills `fork-question` and `fork-done`, linked into `<config>/skills/` | for each Claude config folder here (`~/.claude` and every `~/.claude-<name>` with a `settings.json`), not on remotes |
 | auto-update job (launchd agent `dev.kuzco77.terminal-max-update`, systemd user timer `terminal-max-update`) | this is a git checkout and auto-update is not off |
 
 Keys already bound to something else are left alone and reported. Earlier installs
@@ -296,6 +298,38 @@ URLs and links in remote terminals pass to the next handler, so Herdr's usual
 opener handles them. A Neovim started with a custom `--listen` path is not found,
 so a new tab opens instead. The new tab runs Neovim without a shell, so quitting
 Neovim ends the tab.
+
+## fork
+
+Two Claude Code skills for following a side question without losing your place in
+the main answer. Run them inside Claude Code in a Rex pane or a Herdr app terminal.
+
+- `/fork-question <question>` opens a split beside the current pane. It runs
+  `claude --resume <this session> --fork-session`, so the branch has the full
+  history and answers the question there. The current pane neither answers nor
+  scrolls. Leave out the question to open an empty branch.
+- `/fork-question` inside a branch opens a branch of that branch. Those split
+  below instead of right, so panes do not get too narrow.
+- `/fork-question --right <question>` or `--below <question>` picks the split
+  yourself (side by side, or one above the other).
+- `/fork-done` in a branch writes a short summary (questions asked, takeaways,
+  open points) to `<config>/forks/<branch session>.md`. It then types a
+  `[fork-return]` message into the parent pane, which replies with a recap of
+  at most 5 lines, and the branch pane closes 2 seconds later. `/fork-done --keep`
+  sends the summary and leaves the branch open.
+
+Every branch is an ordinary saved session. Reopen one later with `claude --resume`
+(its name starts with `fork:`).
+
+The branch starts in the folder where the parent session started. It keeps the same
+account (`CLAUDE_CONFIG_DIR` is passed on when the parent has one), but not the flags
+of the account alias (`clj` / `cls` / `cld`). Inside a Herdr terminal that also has
+`REX_BLOCK`, Herdr wins, as for the rest of terminal-max. Each branch sends the whole history to the model again; prompt
+caching covers most of it when you fork soon after the last message.
+
+`./setup` links both skills into every Claude config folder on this machine. A
+folder with the same name that is not terminal-max's link is left alone and
+reported. Remove that folder and run `./setup` again to take the linked copy.
 
 ## accept
 
