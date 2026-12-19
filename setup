@@ -36,6 +36,9 @@ cli_link="$HOME/.local/bin/terminal-max-accept"
 legacy_cli_link="$HOME/.local/bin/herdr-accept-tool"
 old_cli_link="$HOME/.local/bin/herdr-max-accept"
 menu_link="$HOME/.local/bin/terminal-max"
+# Claude Code skills from this checkout. Every account's skills folder links to ~/.claude/skills.
+claude_skills=(switch-account)
+claude_skills_dir="$HOME/.claude/skills"
 old_label="dev.kuzco77.herdr-max-supervisor"
 tui_config="$HOME/.config/herdr/config.toml"
 tui_plugin_state="$HOME/.local/state/herdr/plugins"
@@ -201,6 +204,24 @@ install_statusline() {
 # --- Rex -------------------------------------------------------------------------
 
 # Never starts a Rex server: setup only changes the config of one that is running.
+install_claude_skills() {
+  if [ ! -d "$HOME/.claude" ]; then
+    skip "no ~/.claude; Claude Code skills skipped"
+    return 0
+  fi
+  mkdir -p "$claude_skills_dir"
+  local name link
+  for name in "${claude_skills[@]}"; do
+    link="$claude_skills_dir/$name"
+    if [ -e "$link" ] && [ ! -L "$link" ]; then
+      warn "$link exists and is not a link; Claude skill /$name left alone"
+      continue
+    fi
+    ln -sfn "$repo/claude/skills/$name" "$link"
+    ok "Claude skill /$name"
+  done
+}
+
 rex_server_up() { command -v rex >/dev/null && rex keymap --json --autostart=false >/dev/null 2>&1; }
 rex_config_path() { python3 "$repo/scripts/rex_config.py" path "$rex_init"; }
 
@@ -591,6 +612,9 @@ status_local() {
   fi
   printf '  cli          %s\n' "$( [ -L "$cli_link" ] && readlink "$cli_link" || echo "not installed")"
   printf '  menu cli     %s\n' "$( [ -L "$menu_link" ] && readlink "$menu_link" || echo "not installed")"
+  for root in "${claude_skills[@]}"; do
+    printf '  claude skill /%s %s\n' "$root" "$( [ -L "$claude_skills_dir/$root" ] && readlink "$claude_skills_dir/$root" || echo "not installed")"
+  done
   if tui_server_up; then
     root="$(plugin_root terminal-max)"
     printf '  tui plugin   %s\n' "${root:-not linked}"
@@ -665,6 +689,12 @@ uninstall() {
     rm "$menu_link"
     ok "removed CLI terminal-max"
   fi
+  for link in "${claude_skills[@]}"; do
+    if [ -L "$claude_skills_dir/$link" ] && [ "$(readlink "$claude_skills_dir/$link")" = "$repo/claude/skills/$link" ]; then
+      rm "$claude_skills_dir/$link"
+      ok "removed Claude skill /$link"
+    fi
+  done
   skip "state in $state_dir kept"
 }
 
@@ -683,6 +713,7 @@ setup_all() {
   setup_node
   install_menu_cli
   install_statusline
+  install_claude_skills
   install_tui
   install_app
   install_rex
